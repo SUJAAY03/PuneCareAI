@@ -1,0 +1,2372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PuneCare AI — Health Report Analyzer & Pune Hospital Finder</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f8fb;
+      --surface: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #0d5c56;
+      --primary-light: #e6f4f1;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --warn-bg: #fef9c3;
+      --warn-text: #854d0e;
+      --high-bg: #fee2e2;
+      --high-text: #991b1b;
+      --crit-bg: #7f1d1d;
+      --crit-text: #ffffff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 16px;
+    }
+
+    body.large-text { font-size: 19px; line-height: 1.65; }
+    body.large-text .card h2 { font-size: 1.4rem; }
+    body.large-text table { font-size: 1rem; }
+
+    header {
+      background: linear-gradient(135deg, #0f766e, #115e59);
+      color: #fff;
+      padding: 1.45rem 1.25rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    .container { max-width: 1120px; margin: 0 auto; }
+    .header-flex {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    header h1 { font-size: 1.65rem; font-weight: 700; }
+    header p { color: #ccfbf1; margin-top: 0.25rem; font-size: 0.94rem; }
+
+    .header-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      align-items: center;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 0.22rem;
+      gap: 0.22rem;
+    }
+    .lang-btn, .tool-pill-btn {
+      border: none;
+      background: transparent;
+      color: #fff;
+      padding: 0.36rem 0.82rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lang-btn.active { background: #fff; color: var(--primary-dark); }
+    .tool-pill-btn {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    .tool-pill-btn.active { background: #fff; color: var(--primary-dark); }
+
+    .disclaimer-bar {
+      background: #fffbeb;
+      border-bottom: 1px solid #fde68a;
+      color: #92400e;
+      padding: 0.65rem 1.25rem;
+      font-size: 0.85rem;
+      text-align: center;
+    }
+
+    .emergency-strip {
+      background: #fef2f2;
+      border-bottom: 1px solid #fecaca;
+      padding: 0.6rem 1.25rem;
+      font-size: 0.83rem;
+      color: #7f1d1d;
+    }
+    .emergency-strip-inner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .emergency-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+    .em-link {
+      background: #fff;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.78rem;
+    }
+    .em-link:hover { background: #fee2e2; }
+
+    main {
+      padding: 1.5rem 1.25rem 3rem;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.4rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.45rem;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    .card h2 { font-size: 1.18rem; margin-bottom: 0.75rem; color: #0f172a; }
+    .card h3 { font-size: 1rem; margin: 1.15rem 0 0.5rem; color: #0f172a; }
+
+    .sample-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .sample-btn, .secondary-btn {
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      border: 1px solid #99f6e4;
+      padding: 0.38rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.81rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sample-btn:hover, .secondary-btn:hover { background: #ccfbf1; }
+    .secondary-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .symptom-triage-bar {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 0.9rem;
+      margin-bottom: 0.9rem;
+    }
+    .symptom-triage-bar small {
+      display: block;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 0.45rem;
+      font-size: 0.8rem;
+    }
+    .triage-chip {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      padding: 0.28rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.79rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin: 0.15rem 0.25rem 0.15rem 0;
+    }
+    .triage-chip:hover { border-color: var(--primary); color: var(--primary-dark); background: var(--primary-light); }
+
+    .upload-zone {
+      border: 2px dashed #94a3b8;
+      border-radius: 12px;
+      padding: 1.2rem;
+      text-align: center;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: 0.2s;
+      margin-bottom: 0.85rem;
+    }
+    .upload-zone.dragover { border-color: var(--primary); background: var(--primary-light); }
+    .upload-zone input { display: none; }
+
+    .file-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: center;
+      align-items: center;
+      margin-top: 0.55rem;
+    }
+
+    .file-pill {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      background: #e2e8f0;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .progress-wrap {
+      display: none;
+      margin-bottom: 0.85rem;
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 0.65rem 0.85rem;
+      font-size: 0.86rem;
+      color: #0f172a;
+    }
+    .progress-wrap.visible { display: block; }
+    .progress-bar-bg {
+      width: 100%;
+      height: 7px;
+      background: #cbd5e1;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 0.4rem;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.2s;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 145px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem;
+      font-family: inherit;
+      font-size: 0.92rem;
+      resize: vertical;
+      margin-bottom: 0.9rem;
+    }
+    textarea:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+    .ai-key-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ai-key-box input[type="password"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 0.48rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.86rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    select {
+      padding: 0.52rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      background: #fff;
+    }
+
+    .primary-btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 0.75rem 1.35rem;
+      border-radius: 10px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .primary-btn:hover { background: var(--primary-dark); }
+    .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .results-grid { display: none; gap: 1.4rem; }
+    .results-grid.visible { display: grid; }
+
+    .summary-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .action-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge-Normal, .badge-Routine { background: var(--ok-bg); color: var(--ok-text); }
+    .badge-Borderline, .badge-Prompt { background: var(--warn-bg); color: var(--warn-text); }
+    .badge-Abnormal { background: var(--high-bg); color: var(--high-text); }
+    .badge-Critical, .badge-Urgent { background: var(--crit-bg); color: var(--crit-text); }
+
+    .emergency-box {
+      display: none;
+      background: #fef2f2;
+      border: 2px solid #dc2626;
+      color: #7f1d1d;
+      padding: 1rem;
+      border-radius: 10px;
+      margin-bottom: 1rem;
+      font-weight: 600;
+    }
+    .emergency-box.visible { display: block; }
+
+    .patient-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.75rem;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+      margin-bottom: 1rem;
+    }
+    .patient-item small {
+      display: block;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+    }
+    .patient-item strong { font-size: 0.93rem; color: #0f172a; }
+
+    .clinical-panels {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .clinical-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.95rem 1rem;
+      background: #fcfefe;
+    }
+    .clinical-box h4 {
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--primary-dark);
+      margin-bottom: 0.5rem;
+    }
+
+    .chip-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .chip {
+      font-size: 0.82rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #3730a3;
+      font-weight: 600;
+    }
+    .chip-symptom { background: #fff7ed; color: #9a3412; }
+    .chip-disease { background: #fef2f2; color: #991b1b; }
+    .chip-med { background: #f0fdf4; color: #166534; }
+
+    .advice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1rem;
+      margin: 1.15rem 0;
+    }
+    .advice-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 0.95rem 1rem;
+      font-size: 0.88rem;
+    }
+    .advice-box h4 { color: var(--primary-dark); margin-bottom: 0.45rem; font-size: 0.92rem; }
+    .advice-box ul { padding-left: 1.15rem; }
+    .advice-box li { margin-bottom: 0.3rem; }
+
+    .impression-list {
+      margin-top: 0.5rem;
+      padding-left: 1.15rem;
+      font-size: 0.88rem;
+      color: #334155;
+    }
+
+    .table-header-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.65rem;
+      margin-top: 1rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .stat-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 0.4rem; font-size: 0.9rem; }
+    th, td {
+      text-align: left;
+      padding: 0.68rem 0.6rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+
+    .hospital-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(295px, 1fr));
+      gap: 1rem;
+      margin-top: 0.85rem;
+    }
+
+    .hospital-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem;
+      background: #fcfefe;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .hospital-card h3 { font-size: 1.04rem; color: #0f172a; margin: 0; }
+    .hospital-meta { font-size: 0.83rem; color: var(--muted); }
+    .distance-pill {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .fee-pill {
+      display: inline-block;
+      background: #fefce8;
+      color: #854d0e;
+      border: 1px solid #fef08a;
+      padding: 0.14rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .scheme-pill {
+      display: inline-block;
+      background: #f0fdf4;
+      color: #166534;
+      border: 1px solid #bbf7d0;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .tag {
+      font-size: 0.74rem;
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .maps-link {
+      display: inline-block;
+      margin-top: 0.25rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--primary);
+      text-decoration: none;
+    }
+    .maps-link:hover { text-decoration: underline; }
+
+    #puneMap {
+      width: 100%;
+      height: 290px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-top: 0.85rem;
+      z-index: 1;
+    }
+
+    .history-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.6rem 0 1rem;
+    }
+    .history-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+    }
+
+    ul.questions { padding-left: 1.25rem; margin-top: 0.4rem; font-size: 0.92rem; }
+    ul.questions li { margin-bottom: 0.35rem; }
+    .mode-note { font-size: 0.82rem; color: var(--muted); margin-top: 0.65rem; }
+    .error-msg { color: #b91c1c; font-size: 0.88rem; margin-top: 0.5rem; font-weight: 600; }
+
+    @media print {
+      body { background: #fff; }
+      header, .upload-card, .emergency-strip, .no-print, #puneMap { display: none !important; }
+      .card { border: none; box-shadow: none; padding: 0.4rem 0; }
+      .results-grid { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container header-flex">
+      <div>
+        <h1 id="hdrTitle">PuneCare AI — Health Report Analyzer</h1>
+        <p id="hdrSub">Reads multi-page PDFs &amp; lab photos in your browser, explains diet/meds, and finds nearest specialist hospitals in Pune.</p>
+      </div>
+      <div class="header-tools no-print">
+        <button type="button" class="tool-pill-btn" id="btnLargeText" onclick="toggleLargeText()">Aa+ Large Text</button>
+        <div class="lang-toggle">
+          <button type="button" class="lang-btn active" id="btnEn" onclick="setLanguage('en')">English</button>
+          <button type="button" class="lang-btn" id="btnMr" onclick="setLanguage('mr')">मराठी</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="disclaimer-bar" id="disclaimerBar">
+    <strong>Medical Disclaimer:</strong> Informational summary only — not a medical diagnosis. For chest pain, severe breathlessness, or stroke signs, call <strong>108 / 112</strong> or go to the nearest ER immediately.
+  </div>
+
+  <!-- 24/7 Pune Emergency & Blood Bank Quick Strip -->
+  <div class="emergency-strip no-print">
+    <div class="container emergency-strip-inner">
+      <span><strong>🚨 24/7 Pune Emergency &amp; Blood Banks:</strong></span>
+      <div class="emergency-links">
+        <a class="em-link" href="tel:108">🚑 108 Ambulance</a>
+        <a class="em-link" href="tel:112">🆘 112 Emergency</a>
+        <a class="em-link" href="tel:02026128000">🏥 Sassoon Casualty: 020-26128000</a>
+        <a class="em-link" href="tel:02024449527">🩸 Jankalyan Blood Bank: 020-24449527</a>
+        <a class="em-link" href="tel:02049153081">🩸 Deenanath Blood Bank: 020-49153081</a>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- Input Section -->
+    <section class="card upload-card no-print">
+      <h2 id="sec1Title">1. Upload Report or Pick Symptoms</h2>
+
+      <div class="sample-row">
+        <button class="sample-btn" onclick="loadSample('cardiac')">Sample: Cardiac &amp; Lipid</button>
+        <button class="sample-btn" onclick="loadSample('diabetes')">Sample: Diabetes &amp; Kidney</button>
+        <button class="sample-btn" onclick="loadSample('ortho')">Sample: Spine / Knee MRI</button>
+        <button class="sample-btn" onclick="loadSample('onco')">Sample: Oncology Biopsy</button>
+        <button class="secondary-btn" onclick="document.getElementById('cameraInput').click()">📷 Take Photo (Mobile)</button>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none;" />
+      </div>
+
+      <div class="symptom-triage-bar">
+        <small>No PDF yet? Tap symptoms to quickly find the right Pune specialist:</small>
+        <button type="button" class="triage-chip" onclick="addQuickSymptom('Chest pain and shortness of breath')">+ Chest Pain / Breathlessness</button>
+        <button type="button" class="triage-chip" onclick="addQuickSymptom('High fever with fatigue and body ache')">+ High Fever / Viral</button>
+        <button type="button" class="triage-chip" onclick="addQuickSymptom('Severe knee pain and lower back stiffness')">+ Knee / Back Pain</button>
+        <button type="button" class="triage-chip" onclick="addQuickSymptom('Frequent urination and ankle swelling')">+ High Sugar / Swelling</button>
+        <button type="button" class="triage-chip" onclick="addQuickSymptom('Severe headache, dizziness and numbness')">+ Dizziness / Numbness</button>
+        <button type="button" class="triage-chip" onclick="addQuickSymptom('Abdominal pain, acidity and jaundice')">+ Stomach / Liver</button>
+      </div>
+
+      <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <p><strong>Click to upload PDF, multiple Photos, or Text</strong> (or drag &amp; drop here)</p>
+        <small style="color: var(--muted);">Supports multi-page lab reports &amp; enhances photo contrast automatically for accurate OCR.</small>
+        <div class="file-actions" id="fileActions"></div>
+        <input type="file" id="fileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" multiple />
+      </div>
+
+      <div id="progressWrap" class="progress-wrap">
+        <span id="progressText">Reading file...</span>
+        <div class="progress-bar-bg"><div id="progressFill" class="progress-bar-fill"></div></div>
+      </div>
+
+      <textarea id="reportText" placeholder="Extracted text from your PDF/photos appears here (you can also edit, paste text, or tap symptom buttons above)..."></textarea>
+
+      <div class="ai-key-box">
+        <div style="font-size:0.84rem;">
+          <strong>Optional AI Mode:</strong> Gemini API key for handwritten notes
+          <label style="margin-left:0.65rem; font-weight:600; cursor:pointer;">
+            <input type="checkbox" id="maskPiiCheckbox" checked /> Auto-mask Name/Phone before AI
+          </label>
+        </div>
+        <input type="password" id="apiKeyInput" placeholder="Leave blank for 100% offline browser engine" />
+      </div>
+
+      <div class="controls">
+        <div class="filter-group">
+          <label for="localitySelect" style="font-size:0.88rem;font-weight:600;">Your Pune Locality:</label>
+          <select id="localitySelect" onchange="onLocalityChange()">
+            <option value="">All Pune (No Distance Sort)</option>
+            <option value="18.5308,73.8475">Shivajinagar / Deccan</option>
+            <option value="18.5074,73.8077">Kothrud / Erandwane</option>
+            <option value="18.5590,73.7868">Baner / Balewadi / Wakad</option>
+            <option value="18.5913,73.7389">Hinjewadi</option>
+            <option value="18.5602,73.8037">Aundh</option>
+            <option value="18.5089,73.9260">Hadapsar / Magarpatta</option>
+            <option value="18.5515,73.9348">Kharadi / Viman Nagar</option>
+            <option value="18.5018,73.8636">Swargate / Camp</option>
+            <option value="18.6298,73.7997">Pimpri-Chinchwad (PCMC)</option>
+          </select>
+
+          <button type="button" class="secondary-btn" onclick="useMyGps()">📍 Use My GPS</button>
+
+          <label style="font-size:0.86rem; display:flex; align-items:center; gap:0.3rem;">
+            <input type="checkbox" id="charitableOnly" onchange="reFilterHospitals()" /> Charitable / Govt
+          </label>
+          <label style="font-size:0.86rem; display:flex; align-items:center; gap:0.3rem;">
+            <input type="checkbox" id="schemeOnly" onchange="reFilterHospitals()" /> CGHS / MJPJAY / PM-JAY
+          </label>
+        </div>
+
+        <button class="primary-btn" id="analyzeBtn" onclick="analyzeReport()">Analyze Report &amp; Find Hospitals</button>
+      </div>
+
+      <div id="gpsStatus" class="mode-note"></div>
+      <div id="errorBox" class="error-msg"></div>
+      <div id="engineMode" class="mode-note"></div>
+    </section>
+
+    <!-- Results Section -->
+    <section class="results-grid" id="resultsSection">
+      <div class="card">
+        <div id="emergencyBox" class="emergency-box">
+          ⚠️ Potentially urgent findings detected. Please seek immediate medical evaluation at a 24/7 emergency facility rather than waiting for a routine OPD appointment.
+        </div>
+
+        <div class="summary-header">
+          <div>
+            <h2 id="resTitle" style="margin-bottom:0.2rem;">Report Summary</h2>
+            <span style="font-size:0.88rem;color:var(--muted);"><span id="lblDept">Recommended Department:</span> <strong id="resSpecialty" style="color:var(--primary-dark);"></strong></span>
+          </div>
+          <div class="action-toolbar no-print">
+            <span id="resUrgency" class="badge"></span>
+            <button type="button" class="secondary-btn" id="btnSpeak" onclick="speakSummary()">🔊 Listen</button>
+            <button type="button" class="secondary-btn" onclick="shareOnWhatsApp()">📲 WhatsApp</button>
+            <button type="button" class="secondary-btn" onclick="saveReportToHistory()">💾 Save Trend</button>
+            <button type="button" class="secondary-btn" onclick="window.print()">🖨️ Doctor PDF</button>
+          </div>
+        </div>
+
+        <div class="patient-grid" id="patientGrid"></div>
+
+        <p id="resSummary" style="margin-bottom:1rem;"></p>
+
+        <div class="clinical-panels">
+          <div class="clinical-box">
+            <h4 id="lblSymptoms">Symptoms &amp; Complaints</h4>
+            <div id="symptomsList" class="chip-list"></div>
+          </div>
+          <div class="clinical-box">
+            <h4 id="lblDiseases">Diseases / Conditions / Impressions</h4>
+            <div id="diseasesList" class="chip-list"></div>
+            <ul id="impressionsList" class="impression-list"></ul>
+          </div>
+          <div class="clinical-box">
+            <h4 id="lblMeds">Medications / Treatments Noted</h4>
+            <div id="medsList" class="chip-list"></div>
+          </div>
+        </div>
+
+        <!-- Diet, Pre-Visit Prep & Medicine Insights -->
+        <div class="advice-grid">
+          <div class="advice-box">
+            <h4 id="lblDietTitle">🥗 Diet &amp; Lifestyle Notes (Confirm with Doctor)</h4>
+            <ul id="dietList"></ul>
+          </div>
+          <div class="advice-box">
+            <h4 id="lblPrepTitle">📋 Pre-Visit Checklist &amp; Medicine Insights</h4>
+            <ul id="prepList"></ul>
+          </div>
+        </div>
+
+        <div class="table-header-bar">
+          <div>
+            <h3 id="lblLabHeading" style="margin:0;">Key Lab Findings &amp; Observations</h3>
+            <div class="stat-pills" id="labStats"></div>
+          </div>
+          <div class="no-print">
+            <button type="button" class="secondary-btn active" id="btnShowAll" onclick="setTableFilter('all')">All Results</button>
+            <button type="button" class="secondary-btn" id="btnShowFlagged" onclick="setTableFilter('flagged')">Flagged Only</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Parameter / Observation</th>
+                <th>Observed Value</th>
+                <th>Reference</th>
+                <th>Status</th>
+                <th>What It Means</th>
+              </tr>
+            </thead>
+            <tbody id="biomarkerBody"></tbody>
+          </table>
+        </div>
+
+        <h3 id="lblQuestions">Questions to Ask Your Doctor</h3>
+        <ul class="questions" id="questionsList"></ul>
+      </div>
+
+      <!-- Hospital Recommendations + Live Pune Map -->
+      <div class="card">
+        <h2><span id="lblHospTitle">2. Recommended Hospitals in Pune for</span> <span id="hospitalSpecHeading" style="color:var(--primary);"></span></h2>
+        <p style="font-size:0.86rem;color:var(--muted);">Ranked by medical specialty, proximity to your Pune location, accreditation, and selected scheme filters. Verify cashless TPA / MJPJAY bed availability at the hospital desk before admission.</p>
+        <div id="puneMap" class="no-print"></div>
+        <div class="hospital-list" id="hospitalList"></div>
+      </div>
+
+      <!-- Saved Trend History Card + JSON Backup/Restore -->
+      <div class="card no-print" id="historyCard" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <h2>3. Saved Health Trends (Private in Your Browser)</h2>
+          <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+            <button type="button" class="secondary-btn" onclick="exportHistoryJson()">⬇️ Export Backup</button>
+            <button type="button" class="secondary-btn" onclick="document.getElementById('importJsonInput').click()">⬆️ Restore Backup</button>
+            <input type="file" id="importJsonInput" accept=".json" style="display:none;" onchange="importHistoryJson(event)" />
+            <button type="button" class="secondary-btn" onclick="clearHistory()">🗑️ Clear History</button>
+          </div>
+        </div>
+        <div id="historyList" class="history-list"></div>
+        <div style="max-height:280px; position:relative;">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SAMPLES = {
+      cardiac: `Patient Name: Rajesh Kulkarni | Age/Sex: 54 Yrs / Male | Date: 04-12-2026\nReferring Doctor: Dr. A. Deshmukh\nComplaints: Mild exertional chest tightness, shortness of breath and fatigue for 3 days.\nLIPID PROFILE & CARDIAC MARKERS\nTotal Cholesterol: 248 mg/dL (Ref: <200)\nLDL Cholesterol: 174 mg/dL (Ref: <100)\nHDL Cholesterol: 36 mg/dL (Ref: >40)\nTriglycerides: 215 mg/dL (Ref: <150)\nTroponin-I: 0.48 ng/mL (Ref: <0.04)\nImpression: Dyslipidemia with elevated Troponin-I; rule out acute coronary syndrome.\nMedications: Tab. Atorvastatin 20mg, Tab. Aspirin 75mg`,
+      diabetes: `Patient Name: Sunita Patil | Age/Sex: 61 Yrs / Female | Date: 01-12-2026\nComplaints: Frequent urination, swelling in ankles, tiredness.\nDIABETES & RENAL FUNCTION PANEL\nHbA1c: 8.6 % (Ref: <5.7)\nFasting Blood Glucose: 184 mg/dL (Ref: 70 - 99)\nSerum Creatinine: 1.9 mg/dL (Ref: 0.7 - 1.3)\neGFR: 41 mL/min (Ref: >90)\nSerum Sodium: 136 mmol/L (135 - 145)\nSerum Potassium: 5.3 mmol/L (3.5 - 5.1)\nImpression: Uncontrolled Type 2 Diabetes Mellitus with Stage 3b Chronic Kidney Disease.\nMedications: Tab. Metformin 500mg, Tab. Telmisartan 40mg`,
+      ortho: `Patient Name: Amit Joshi | Age/Sex: 42 Yrs / Male | Date: 28-11-2026\nComplaints: Severe lower back pain radiating to left leg, numbness and knee stiffness.\nMRI LUMBAR SPINE & RIGHT KNEE\nImpression:\n1. L4-L5 posterocentral disc prolapse causing moderate spinal canal stenosis and left L5 nerve root compression.\n2. Grade 3 medial meniscus tear with severe tricompartmental osteoarthritis in right knee.`,
+      onco: `Patient Name: Meera Deshpande | Age/Sex: 49 Yrs / Female | Date: 25-11-2026\nComplaints: Palpable painless breast lump for 2 months, mild weight loss.\nHISTOPATHOLOGY & BIOPSY SUMMARY\nSpecimen: Left Breast Core Needle Biopsy\nDiagnosis: Invasive ductal carcinoma, Grade 2. ER Positive, PR Positive, HER2 Negative.\nHemoglobin: 10.1 g/dL (12.0 - 15.5)\nWBC Count: 7,400 /uL (4000 - 11000)`
+    };
+
+    const PUNE_HOSPITALS = [
+      {
+        name: "Sassoon General Hospital (BJGMC)",
+        location: "Station Road, Near Pune Railway Station",
+        area: "Central Pune",
+        lat: 18.5262, lng: 73.8732,
+        accreditation: "State Govt Teaching Hospital",
+        charitable: true,
+        feeTier: "Govt Free / Nominal OPD",
+        schemes: ["MJPJAY / PM-JAY", "CGHS", "State Govt"],
+        specialties: ["Cardiology", "Neurology", "Orthopedics", "Oncology", "Nephrology", "Gastroenterology", "Pulmonology", "General Medicine", "Obstetrics & Gynecology", "Critical Care"],
+        highlights: "1,500+ bed iconic government tertiary hospital with 24/7 casualty, trauma ICU, cath lab & free/nominal treatment."
+      },
+      {
+        name: "Deenanath Mangeshkar Hospital",
+        location: "Erandwane, Near Mhatre Bridge, Pune",
+        area: "Central Pune",
+        lat: 18.5024, lng: 73.8321,
+        accreditation: "Charitable Trust (NABH)",
+        charitable: true,
+        feeTier: "Charitable / Subsidized OPD",
+        schemes: ["MJPJAY / PM-JAY"],
+        specialties: ["Oncology", "Cardiology", "Gastroenterology", "Neurology", "Urology", "Endocrinology", "Pulmonology", "General Medicine"],
+        highlights: "~800-bed charitable hospital known for affordable tertiary care, robotic surgery & cancer research center."
+      },
+      {
+        name: "KEM Hospital Pune",
+        location: "489, Sardar Moodliar Rd, Rasta Peth, Pune",
+        area: "Central Pune",
+        lat: 18.5199, lng: 73.8670,
+        accreditation: "Charitable Trust Teaching",
+        charitable: true,
+        feeTier: "Charitable / Subsidized OPD",
+        schemes: ["MJPJAY / PM-JAY", "CGHS"],
+        specialties: ["Endocrinology", "Diabetology", "Nephrology", "Neurology", "Obstetrics & Gynecology", "General Medicine"],
+        highlights: "550+ bed charitable hospital celebrated for diabetology, dialysis/renal care & high-risk obstetrics."
+      },
+      {
+        name: "Ruby Hall Clinic",
+        location: "40, Sassoon Road, Central Pune",
+        area: "Central Pune",
+        lat: 18.5334, lng: 73.8772,
+        accreditation: "NABH & NABL",
+        charitable: false,
+        feeTier: "Private Quaternary OPD",
+        schemes: ["MJPJAY / PM-JAY", "CGHS"],
+        specialties: ["Cardiology", "Oncology", "Nephrology", "Neurology", "Critical Care", "Hematology"],
+        highlights: "750-bed quaternary trust hospital; Cath Labs, cancer center, organ transplants & 24/7 emergency."
+      },
+      {
+        name: "Sahyadri Super Speciality Hospital (Deccan)",
+        location: "30-C, Karve Rd, Deccan Gymkhana, Pune",
+        area: "Central Pune",
+        lat: 18.5112, lng: 73.8358,
+        accreditation: "NABH Accredited",
+        charitable: false,
+        feeTier: "Private Super-Speciality OPD",
+        schemes: ["CGHS", "PM-JAY"],
+        specialties: ["Neurology", "Oncology", "Cardiology", "Nephrology", "Orthopedics", "Gastroenterology"],
+        highlights: "Flagship neurosurgery, TOMO radiotherapy oncology, cardiac care & liver/kidney transplant hub."
+      },
+      {
+        name: "Sancheti Hospital",
+        location: "11/12 Thube Park, Shivajinagar, Pune",
+        area: "Central Pune",
+        lat: 18.5300, lng: 73.8529,
+        accreditation: "NABH Accredited",
+        charitable: false,
+        feeTier: "Private Specialty OPD",
+        schemes: ["CGHS (Knee Replacement)"],
+        specialties: ["Orthopedics", "Spine Surgery", "Joint Replacement", "Sports Medicine"],
+        highlights: "Premier dedicated center for joint replacement, spine surgery, trauma & physiotherapy rehabilitation."
+      },
+      {
+        name: "Jehangir Hospital",
+        location: "32, Sassoon Road, Opp. Pune Station",
+        area: "Central Pune",
+        lat: 18.5304, lng: 73.8767,
+        accreditation: "NABH & NABL",
+        charitable: false,
+        feeTier: "Private Multi-Speciality OPD",
+        schemes: ["CGHS"],
+        specialties: ["Cardiology", "Gastroenterology", "Orthopedics", "Endocrinology", "Pulmonology", "Obstetrics & Gynecology", "General Medicine"],
+        highlights: "350-bed trusted hospital offering cardiology, GI, orthopedics, maternity & preventive diagnostics."
+      },
+      {
+        name: "Apollo Hospitals Pune (Swargate)",
+        location: "Swargate, Pune",
+        area: "Central Pune",
+        lat: 18.5018, lng: 73.8636,
+        accreditation: "Quaternary SMART Hospital",
+        charitable: false,
+        feeTier: "Private Quaternary OPD",
+        schemes: ["PM-JAY"],
+        specialties: ["Cardiology", "Neurology", "Critical Care", "Gastroenterology", "Pulmonology"],
+        highlights: "Modern quaternary care facility with Cath Labs, cardiac MRI & critical care ICUs."
+      },
+      {
+        name: "Galaxy Care Hospital",
+        location: "25-A, Karve Road, Opp. Garware College",
+        area: "Central Pune",
+        lat: 18.5082, lng: 73.8342,
+        accreditation: "NABH Accredited",
+        charitable: false,
+        feeTier: "Private Surgical Oncology OPD",
+        schemes: [],
+        specialties: ["Oncology", "Surgical Oncology", "Obstetrics & Gynecology"],
+        highlights: "Specialized center for robotic & minimally invasive cancer surgeries and gynecological oncology."
+      },
+      {
+        name: "Manipal Hospital, Baner",
+        location: "Baner-Mahalunge Main Rd, Baner, Pune",
+        area: "West Pune",
+        lat: 18.5679, lng: 73.7705,
+        accreditation: "NABH Accredited",
+        charitable: false,
+        feeTier: "Private Multi-Speciality OPD",
+        schemes: ["PM-JAY"],
+        specialties: ["Cardiology", "Neurology", "Oncology", "Nephrology", "Orthopedics", "Gastroenterology", "Pulmonology"],
+        highlights: "250-bed West Pune tertiary care hub serving Baner, Balewadi, Wakad & Hinjewadi."
+      },
+      {
+        name: "AIMS Multispeciality Hospital",
+        location: "Parihar Chowk, Aundh, Pune",
+        area: "West Pune",
+        lat: 18.5590, lng: 73.8076,
+        accreditation: "NABH Accredited",
+        charitable: false,
+        feeTier: "Private Multi-Speciality OPD",
+        schemes: [],
+        specialties: ["Cardiology", "Orthopedics", "Neurology", "Urology", "Obstetrics & Gynecology", "General Medicine"],
+        highlights: "Comprehensive NABH facility in Aundh with 24/7 ICU, urology, cardiology & orthopedics."
+      },
+      {
+        name: "Manipal Hospital, Kharadi",
+        location: "Near Nyati Empire, Kharadi Bypass, Pune",
+        area: "East Pune",
+        lat: 18.5409, lng: 73.9357,
+        accreditation: "NABH Accredited",
+        charitable: false,
+        feeTier: "Private Multi-Speciality OPD",
+        schemes: ["PM-JAY"],
+        specialties: ["Cardiology", "Neurology", "Oncology", "Orthopedics", "Nephrology", "Gastroenterology", "General Medicine"],
+        highlights: "Convenient East Pune tertiary center serving Kharadi, Viman Nagar, Wagholi & Kalyani Nagar."
+      },
+      {
+        name: "Noble Hospitals & Research Centre",
+        location: "153, Magarpatta Rd, Hadapsar, Pune",
+        area: "East Pune",
+        lat: 18.5177, lng: 73.9274,
+        accreditation: "JCI & NABH",
+        charitable: false,
+        feeTier: "Private Quaternary OPD",
+        schemes: [],
+        specialties: ["Cardiology", "Oncology", "Endocrinology", "Orthopedics", "Critical Care", "Pulmonology", "General Medicine"],
+        highlights: "JCI-accredited East Pune quaternary care center with cardiac, breast care & diabetes clinics."
+      },
+      {
+        name: "Aditya Birla Memorial Hospital",
+        location: "Aditya Birla Marg, Thergaon, Chinchwad (PCMC)",
+        area: "PCMC",
+        lat: 18.6258, lng: 73.7748,
+        accreditation: "JCI, NABH & NABL",
+        charitable: false,
+        feeTier: "Private Quaternary OPD",
+        schemes: ["CGHS"],
+        specialties: ["Oncology", "Cardiology", "Neurology", "Orthopedics", "Nephrology", "Gastroenterology"],
+        highlights: "500-bed PCMC quaternary hospital with dedicated oncology, neuro & cardiac institutes."
+      }
+    ];
+
+    const MED_KNOWLEDGE = {
+      metformin: "Metformin (Diabetes): Usually taken with meals; doctors periodically monitor Kidney Function (Creatinine/eGFR) and Vitamin B12.",
+      atorvastatin: "Atorvastatin (Cholesterol): Helps lower LDL cholesterol; follow-up Lipid Profile & occasional liver enzymes (ALT/AST) are commonly checked.",
+      rosuvastatin: "Rosuvastatin (Cholesterol): Used for lipid control; periodic Lipid Profile and liver checks are common.",
+      aspirin: "Aspirin (Blood Thinner/Heart): Helps prevent clots; notify your doctor before any dental work, surgery, or if gastric acidity occurs.",
+      telmisartan: "Telmisartan (Blood Pressure/Kidney protection): Periodic Blood Pressure, Serum Potassium, and Creatinine checks are important.",
+      amlodipine: "Amlodipine (Blood Pressure): Monitor home blood pressure and report any persistent ankle swelling to your doctor.",
+      thyronorm: "Levothyroxine (Thyroid): Usually taken empty stomach early morning; re-check TSH every 6–12 weeks when doses change.",
+      eltroxin: "Levothyroxine (Thyroid): Take on an empty stomach; avoid taking calcium/iron supplements within 4 hours."
+    };
+
+    const I18N = {
+      en: {
+        hdrTitle: "PuneCare AI — Health Report Analyzer",
+        hdrSub: "Reads multi-page PDFs & lab photos in your browser, explains diet/meds, and finds nearest specialist hospitals in Pune.",
+        disclaimer: "<strong>Medical Disclaimer:</strong> Informational summary only — not a medical diagnosis. For chest pain, severe breathlessness, or stroke signs, call <strong>108 / 112</strong> or go to the nearest ER immediately.",
+        sec1Title: "1. Upload Report or Pick Symptoms",
+        lblDept: "Recommended Department:",
+        lblSymptoms: "Symptoms & Complaints",
+        lblDiseases: "Diseases / Conditions / Impressions",
+        lblMeds: "Medications / Treatments Noted",
+        lblDietTitle: "🥗 Diet & Lifestyle Notes (Confirm with Doctor)",
+        lblPrepTitle: "📋 Pre-Visit Checklist & Medicine Insights",
+        lblLabHeading: "Key Lab Findings & Observations",
+        lblQuestions: "Questions to Ask Your Doctor",
+        lblHospTitle: "2. Recommended Hospitals in Pune for"
+      },
+      mr: {
+        hdrTitle: "पुणेकेअर AI — आरोग्य अहवाल विश्लेषक",
+        hdrSub: "तुमचा लॅब रिपोर्ट (PDF / फोटो) ब्राउझरमध्ये तपासा, आहार व औषधांची माहिती मिळवा आणि पुण्यातील योग्य रुग्णालय शोधा.",
+        disclaimer: "<strong>वैद्यकीय सूचना:</strong> ही माहिती केवळ मार्गदर्शनासाठी आहे — हे वैद्यकीय निदान नाही. छातीत दुखणे, श्वास लागणे किंवा अर्धांगवायूची लक्षणे असल्यास तात्काळ <strong>108 / 112</strong> वर कॉल करा.",
+        sec1Title: "१. तुमचा आरोग्य अहवाल अपलोड करा किंवा लक्षणे निवडा",
+        lblDept: "सुचवलेला वैद्यकीय विभाग:",
+        lblSymptoms: "लक्षणे व तक्रारी",
+        lblDiseases: "निदान / आजार / निरीक्षणे",
+        lblMeds: "नमूद केलेली औषधे / उपचार",
+        lblDietTitle: "🥗 आहार व जीवनशैली सल्ला (डॉक्टरांच्या सल्ल्याने)",
+        lblPrepTitle: "📋 डॉक्टर भेटीपूर्वीची तयारी व औषध माहिती",
+        lblLabHeading: "प्रमुख लॅब चाचण्या व निष्कर्ष",
+        lblQuestions: "डॉक्टरांना विचारण्याचे प्रश्न",
+        lblHospTitle: "२. पुण्यातील शिफारस केलेली रुग्णालये —"
+      }
+    };
+
+    let currentLang = "en";
+    let selectedFiles = [];
+    let pdfWorkerConfigured = false;
+    let userCoords = null;
+    let lastAnalysis = null;
+    let lastSpecs = [];
+    let lastHospitals = [];
+    let currentTableFilter = "all";
+    let leafletMap = null;
+    let leafletMarkers = [];
+    let trendChartInstance = null;
+
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    apiKeyInput.value = sessionStorage.getItem("punecare_gemini_key") || "";
+    apiKeyInput.addEventListener("input", (e) => {
+      sessionStorage.setItem("punecare_gemini_key", e.target.value.trim());
+    });
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const cameraInput = document.getElementById("cameraInput");
+    const fileActions = document.getElementById("fileActions");
+
+    fileInput.addEventListener("change", (e) => handleFilesSelect(e.target.files));
+    cameraInput.addEventListener("change", (e) => handleFilesSelect(e.target.files));
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) handleFilesSelect(e.dataTransfer.files);
+    });
+
+    function toggleLargeText() {
+      const active = document.body.classList.toggle("large-text");
+      document.getElementById("btnLargeText").classList.toggle("active", active);
+    }
+
+    function setLanguage(lang) {
+      currentLang = lang;
+      document.getElementById("btnEn").classList.toggle("active", lang === "en");
+      document.getElementById("btnMr").classList.toggle("active", lang === "mr");
+      const t = I18N[lang];
+      document.getElementById("hdrTitle").textContent = t.hdrTitle;
+      document.getElementById("hdrSub").textContent = t.hdrSub;
+      document.getElementById("disclaimerBar").innerHTML = t.disclaimer;
+      document.getElementById("sec1Title").textContent = t.sec1Title;
+      document.getElementById("lblDept").textContent = t.lblDept;
+      document.getElementById("lblSymptoms").textContent = t.lblSymptoms;
+      document.getElementById("lblDiseases").textContent = t.lblDiseases;
+      document.getElementById("lblMeds").textContent = t.lblMeds;
+      document.getElementById("lblDietTitle").textContent = t.lblDietTitle;
+      document.getElementById("lblPrepTitle").textContent = t.lblPrepTitle;
+      document.getElementById("lblLabHeading").textContent = t.lblLabHeading;
+      document.getElementById("lblQuestions").textContent = t.lblQuestions;
+      document.getElementById("lblHospTitle").textContent = t.lblHospTitle;
+
+      if (lastAnalysis) {
+        lastHospitals = matchPuneHospitals(lastSpecs);
+        renderResults(lastAnalysis, lastHospitals);
+      }
+    }
+
+    function addQuickSymptom(symText) {
+      const area = document.getElementById("reportText");
+      const current = area.value.trim();
+      if (!current) area.value = `Complaints: ${symText}`;
+      else if (!current.toLowerCase().includes(symText.toLowerCase())) {
+        area.value = current + `\nComplaints: ${symText}`;
+      }
+      document.getElementById("errorBox").textContent = "";
+    }
+
+    function speakSummary() {
+      if (!("speechSynthesis" in window) || !lastAnalysis) {
+        alert("Voice playback is not supported in this browser.");
+        return;
+      }
+      const btn = document.getElementById("btnSpeak");
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btn.textContent = "🔊 Listen";
+        return;
+      }
+      const textToRead = (currentLang === "mr" && lastAnalysis.marathiSummary)
+        ? lastAnalysis.marathiSummary
+        : `${lastAnalysis.reportTitle}. ${lastAnalysis.plainEnglishSummary}`;
+
+      const utter = new SpeechSynthesisUtterance(textToRead);
+      utter.lang = currentLang === "mr" ? "mr-IN" : "en-IN";
+      utter.rate = 0.95;
+      utter.onend = () => { btn.textContent = "🔊 Listen"; };
+      utter.onerror = () => { btn.textContent = "🔊 Listen"; };
+      btn.textContent = "⏹️ Stop";
+      window.speechSynthesis.speak(utter);
+    }
+
+    function shareOnWhatsApp() {
+      if (!lastAnalysis) return;
+      const flagged = (lastAnalysis.biomarkers || []).filter(b => b.status !== "Normal");
+      const topHosp = lastHospitals[0] ? `${lastHospitals[0].name} (${lastHospitals[0].location})` : "Consult a Pune specialist";
+      const lines = [
+        `*PuneCare AI Health Summary*`,
+        `Department: ${lastAnalysis.primarySpecialty} (${lastAnalysis.urgencyLevel})`,
+        `Summary: ${lastAnalysis.plainEnglishSummary}`,
+        flagged.length ? `Flagged Values: ${flagged.map(f => `${f.name}: ${f.observedValue}`).slice(0, 5).join(", ")}` : `Lab Status: All extracted values normal`,
+        `Suggested Pune Hospital: ${topHosp}`,
+        `_(Informational summary only; please verify with a qualified doctor)_`
+      ];
+      window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener,noreferrer");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showProgress(message, percent) {
+      const wrap = document.getElementById("progressWrap");
+      wrap.classList.add("visible");
+      document.getElementById("progressText").textContent = message;
+      document.getElementById("progressFill").style.width = `${Math.min(100, Math.max(0, percent))}%`;
+    }
+
+    function hideProgress() {
+      document.getElementById("progressWrap").classList.remove("visible");
+    }
+
+    function isTextReadable(str) {
+      const nonSpace = str.replace(/\s+/g, "");
+      if (nonSpace.length < 25) return false;
+      const readableAscii = (nonSpace.match(/[a-zA-Z0-9.,:/()%+\-]/g) || []).length;
+      return readableAscii >= 20 && (readableAscii / nonSpace.length) >= 0.45;
+    }
+
+    async function configurePdfWorker() {
+      if (pdfWorkerConfigured || typeof pdfjsLib === "undefined") return;
+      const workerUrl = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      try {
+        const resp = await fetch(workerUrl);
+        const code = await resp.text();
+        const blob = new Blob([code], { type: "application/javascript" });
+        pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+      } catch (_err) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+      }
+      pdfWorkerConfigured = true;
+    }
+
+    function preprocessImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = img.width < 1800 ? Math.min(3, Math.max(1.8, 1900 / img.width)) : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.filter = "grayscale(100%) contrast(135%) brightness(105%)";
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas);
+        };
+        img.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
+        img.src = url;
+      });
+    }
+
+    async function extractTextFromImage(imageSource, label = "photo") {
+      if (typeof Tesseract === "undefined") {
+        throw new Error("OCR engine could not load. Please check your internet connection.");
+      }
+      showProgress(`Preparing ${label} for OCR...`, 8);
+      const sourceToScan = imageSource instanceof File ? await preprocessImageFile(imageSource) : imageSource;
+
+      const worker = await Tesseract.createWorker("eng", 1, {
+        logger: (m) => {
+          if (m.status === "recognizing text" && typeof m.progress === "number") {
+            showProgress(`Reading ${label}: ${Math.round(m.progress * 100)}%`, 15 + m.progress * 85);
+          }
+        }
+      });
+      await worker.setParameters({ preserve_interword_spaces: "1" });
+      try {
+        const ret = await worker.recognize(sourceToScan);
+        return (ret.data.text || "").trim();
+      } finally {
+        await worker.terminate();
+      }
+    }
+
+    async function renderPdfPagesAndOcr(pdf) {
+      let ocrFullText = "";
+      const ocrPages = Math.min(pdf.numPages, 6);
+      for (let pageNum = 1; pageNum <= ocrPages; pageNum++) {
+        showProgress(`Rendering PDF page ${pageNum}/${ocrPages} for visual OCR...`, 10);
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 2.3 });
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const pageOcrText = await extractTextFromImage(canvas, `PDF page ${pageNum}/${ocrPages}`);
+        ocrFullText += `\n[PDF Page ${pageNum}]\n` + pageOcrText + "\n";
+      }
+      return ocrFullText.trim();
+    }
+
+    async function extractTextFromPdf(file, forceOcr = false) {
+      if (typeof pdfjsLib === "undefined") {
+        throw new Error("PDF reader failed to load. Check your internet connection.");
+      }
+      await configurePdfWorker();
+      showProgress("Opening PDF...", 10);
+
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({
+        data: arrayBuffer,
+        cMapUrl: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/",
+        cMapPacked: true,
+        standardFontDataUrl: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/"
+      }).promise;
+
+      if (!forceOcr) {
+        let fullText = "";
+        const maxPages = Math.min(pdf.numPages, 12);
+        for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
+          const page = await pdf.getPage(pageNum);
+          const content = await page.getTextContent();
+          let lastY = null;
+          let pageLines = [];
+          let currentLine = [];
+          for (const item of content.items) {
+            const y = item.transform ? Math.round(item.transform[5]) : null;
+            if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+              pageLines.push(currentLine.join(" "));
+              currentLine = [];
+            }
+            if (item.str && item.str.trim()) currentLine.push(item.str.trim());
+            lastY = y;
+          }
+          if (currentLine.length) pageLines.push(currentLine.join(" "));
+          fullText += pageLines.join("\n") + "\n";
+          showProgress(`Checking PDF text layer (page ${pageNum}/${maxPages})...`, 15 + (pageNum / maxPages) * 35);
+        }
+
+        if (isTextReadable(fullText)) return fullText.trim();
+      }
+
+      return await renderPdfPagesAndOcr(pdf);
+    }
+
+    async function forcePdfOcr(event) {
+      event.stopPropagation();
+      const pdfFile = selectedFiles.find(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
+      if (!pdfFile) return;
+      document.getElementById("errorBox").textContent = "";
+      try {
+        const text = await extractTextFromPdf(pdfFile, true);
+        document.getElementById("reportText").value = text;
+        hideProgress();
+      } catch (err) {
+        hideProgress();
+        document.getElementById("errorBox").textContent = err.message;
+      }
+    }
+
+    async function handleFilesSelect(fileList) {
+      if (!fileList || !fileList.length) return;
+      selectedFiles = Array.from(fileList);
+      document.getElementById("errorBox").textContent = "";
+
+      const hasPdf = selectedFiles.some(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
+      const pills = selectedFiles.map(f => `<span class="file-pill">${escapeHtml(f.name)} (${Math.round(f.size / 1024)} KB)</span>`).join("");
+      fileActions.innerHTML = pills + (hasPdf ? `<button type="button" class="secondary-btn" onclick="forcePdfOcr(event)">Re-scan PDF with Visual OCR</button>` : "");
+
+      let combinedText = "";
+      try {
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const file = selectedFiles[i];
+          const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+          let extracted = "";
+          if (file.type === "text/plain") extracted = await file.text();
+          else if (isPdf) extracted = await extractTextFromPdf(file, false);
+          else if (file.type.startsWith("image/")) extracted = await extractTextFromImage(file, `page ${i + 1}/${selectedFiles.length}`);
+          combinedText += (selectedFiles.length > 1 ? `\n=== File ${i + 1}: ${file.name} ===\n` : "") + extracted + "\n";
+        }
+        document.getElementById("reportText").value = combinedText.trim();
+        hideProgress();
+      } catch (err) {
+        hideProgress();
+        document.getElementById("errorBox").textContent = `Could not extract text automatically: ${err.message}`;
+      }
+    }
+
+    function loadSample(key) {
+      selectedFiles = [];
+      fileActions.innerHTML = "";
+      hideProgress();
+      document.getElementById("reportText").value = SAMPLES[key];
+      document.getElementById("errorBox").textContent = "";
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const toRad = d => (d * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function onLocalityChange() {
+      const val = document.getElementById("localitySelect").value;
+      if (!val) {
+        userCoords = null;
+        document.getElementById("gpsStatus").textContent = "";
+      } else {
+        const [lat, lng] = val.split(",").map(Number);
+        const label = document.getElementById("localitySelect").selectedOptions[0].text;
+        userCoords = { lat, lng, label };
+        document.getElementById("gpsStatus").textContent = `Sorting Pune hospitals by distance from ${label}.`;
+      }
+      reFilterHospitals();
+    }
+
+    function useMyGps() {
+      if (!navigator.geolocation) {
+        document.getElementById("gpsStatus").textContent = "GPS not supported in this browser; please select a Pune locality from the dropdown.";
+        return;
+      }
+      document.getElementById("gpsStatus").textContent = "Fetching your GPS coordinates...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "Your GPS Location" };
+          document.getElementById("localitySelect").value = "";
+          document.getElementById("gpsStatus").textContent = `Using GPS (${userCoords.lat.toFixed(4)}, ${userCoords.lng.toFixed(4)}) to sort nearest hospitals.`;
+          reFilterHospitals();
+        },
+        () => {
+          document.getElementById("gpsStatus").textContent = "GPS permission denied or unavailable. Please pick your Pune locality from the dropdown.";
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function matchPuneHospitals(specialties) {
+      const charitableOnly = document.getElementById("charitableOnly").checked;
+      const schemeOnly = document.getElementById("schemeOnly").checked;
+
+      let hospitals = PUNE_HOSPITALS.map(h => {
+        let score = 0;
+        const matched = [];
+        h.specialties.forEach(s => {
+          if (specialties.some(req => req && (s.toLowerCase().includes(req.toLowerCase()) || req.toLowerCase().includes(s.toLowerCase())))) {
+            score += 10;
+            matched.push(s);
+          }
+        });
+
+        let distanceKm = null;
+        if (userCoords) {
+          distanceKm = haversineKm(userCoords.lat, userCoords.lng, h.lat, h.lng);
+          score += Math.max(0, 12 - distanceKm * 0.8);
+        }
+
+        return { ...h, matchScore: score, matchedSpecialties: matched, distanceKm };
+      }).filter(h => h.matchedSpecialties.length > 0);
+
+      if (charitableOnly) {
+        const charitableMatches = hospitals.filter(h => h.charitable);
+        if (charitableMatches.length > 0) hospitals = charitableMatches;
+      }
+      if (schemeOnly) {
+        const schemeMatches = hospitals.filter(h => h.schemes && h.schemes.length > 0);
+        if (schemeMatches.length > 0) hospitals = schemeMatches;
+      }
+
+      return hospitals.sort((a, b) => b.matchScore - a.matchScore).slice(0, 5);
+    }
+
+    function reFilterHospitals() {
+      if (!lastAnalysis) return;
+      lastHospitals = matchPuneHospitals(lastSpecs);
+      renderHospitalsAndMap(lastHospitals);
+    }
+
+    function redactPii(rawText) {
+      return rawText
+        .replace(/(\b(?:patient(?:'s)?\s*name|name)\s*[:;\-]\s*)[^\n]+/gi, "$1[REDACTED]")
+        .replace(/\b(?:\+91[\-\s]?)?[6-9]\d{9}\b/g, "[PHONE_REDACTED]")
+        .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[EMAIL_REDACTED]");
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function callGeminiDirect(apiKey, files, text) {
+      const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+      const maskPii = document.getElementById("maskPiiCheckbox").checked;
+      const parts = [];
+
+      if (text && isTextReadable(text)) {
+        const payloadText = maskPii ? redactPii(text) : text;
+        parts.push({ text: `Health report content:\n${payloadText}` });
+      } else if (files.length && files[0].type !== "text/plain") {
+        const base64Data = await fileToBase64(files[0]);
+        parts.push({ inline_data: { mime_type: files[0].type, data: base64Data } });
+      }
+
+      const body = {
+        system_instruction: {
+          parts: [{
+            text: `You are a thorough clinical health report summarization assistant.
+Extract EVERY detail present:
+1. Patient demographics (name, ageSex, reportDate, doctorOrLab). Use "Not mentioned" if masked/absent.
+2. All symptoms/complaints mentioned.
+3. All diseases, diagnoses, and clinical impressions.
+4. Any medications or treatments listed.
+5. Every lab parameter/observation with observedValue, referenceRange, status, and plain-English explanation.
+6. Recommend primary/secondary specialties from: Cardiology, Endocrinology, Diabetology, Orthopedics, Spine Surgery, Oncology, Nephrology, Gastroenterology, Neurology, Urology, Pulmonology, Obstetrics & Gynecology, Hematology, General Medicine.
+Never prescribe new medications or make definitive diagnoses.`
+          }]
+        },
+        contents: [{ parts }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              reportTitle: { type: "STRING" },
+              patientInfo: {
+                type: "OBJECT",
+                properties: {
+                  name: { type: "STRING" },
+                  ageSex: { type: "STRING" },
+                  reportDate: { type: "STRING" },
+                  doctorOrLab: { type: "STRING" }
+                }
+              },
+              symptoms: { type: "ARRAY", items: { type: "STRING" } },
+              diseases: { type: "ARRAY", items: { type: "STRING" } },
+              impressions: { type: "ARRAY", items: { type: "STRING" } },
+              medications: { type: "ARRAY", items: { type: "STRING" } },
+              plainEnglishSummary: { type: "STRING" },
+              urgencyLevel: { type: "STRING", enum: ["Routine", "Prompt Consultation", "Urgent / Emergency"] },
+              primarySpecialty: { type: "STRING" },
+              secondarySpecialties: { type: "ARRAY", items: { type: "STRING" } },
+              biomarkers: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    name: { type: "STRING" },
+                    observedValue: { type: "STRING" },
+                    referenceRange: { type: "STRING" },
+                    status: { type: "STRING", enum: ["Normal", "Borderline", "Abnormal", "Critical"] },
+                    explanation: { type: "STRING" }
+                  },
+                  required: ["name", "observedValue", "status", "explanation"]
+                }
+              },
+              questionsForDoctor: { type: "ARRAY", items: { type: "STRING" } }
+            },
+            required: ["reportTitle", "plainEnglishSummary", "urgencyLevel", "primarySpecialty", "biomarkers", "questionsForDoctor"]
+          }
+        }
+      };
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify(body)
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || "Gemini API error.");
+
+      const partsOut = data.candidates?.[0]?.content?.parts || [];
+      const jsonPart = partsOut.find(p => !p.thought && p.text) || partsOut[partsOut.length - 1];
+      return JSON.parse(jsonPart.text);
+    }
+
+    function generateLifestyleAndMedNotes(biomarkers, medications, primarySpecialty) {
+      const dietTips = [];
+      const prepNotes = [];
+
+      const hasAbnormal = (namePart) => biomarkers.some(b => b.name.toLowerCase().includes(namePart) && b.status !== "Normal");
+
+      if (hasAbnormal("hba1c") || hasAbnormal("glucose")) {
+        dietTips.push("Replace refined flour/sugary drinks with whole grains (jowar/bajra bhakri, oats) and fiber-rich vegetables.");
+        dietTips.push("A gentle 20–30 minute walk after meals helps stabilize blood sugar.");
+        prepNotes.push("For repeat Fasting Blood Glucose (FBS), fast for 8–10 hours (water is allowed).");
+      }
+      if (hasAbnormal("cholesterol") || hasAbnormal("ldl") || hasAbnormal("triglycerides")) {
+        dietTips.push("Limit deep-fried snacks, ghee/butter excess, and bakery items; add soaked walnuts or flaxseeds.");
+        prepNotes.push("For a repeat Lipid Profile, 10–12 hours of overnight fasting is usually recommended.");
+      }
+      if (hasAbnormal("creatinine") || hasAbnormal("gfr") || hasAbnormal("urea")) {
+        dietTips.push("Avoid over-the-counter painkillers (NSAIDs like ibuprofen/diclofenac) unless approved by your doctor.");
+        dietTips.push("Discuss appropriate daily fluid & salt/potassium intake with your nephrologist.");
+      }
+      if (hasAbnormal("hemoglobin")) {
+        dietTips.push("Include iron-rich Indian foods (nachni/ragi, palak, dates, roasted chana) paired with Vitamin C (lemon/amla) for absorption.");
+      }
+      if (hasAbnormal("uric acid")) {
+        dietTips.push("Stay well-hydrated and limit red meat, organ meats, and sugary colas/alcohol.");
+      }
+      if (primarySpecialty === "Orthopedics" || primarySpecialty === "Spine Surgery") {
+        prepNotes.push("Carry original MRI/X-ray films or CD/QR links along with this printed summary to your ortho visit.");
+      }
+
+      // Medication insights
+      (medications || []).forEach(med => {
+        const lowerMed = med.toLowerCase();
+        for (const [key, note] of Object.entries(MED_KNOWLEDGE)) {
+          if (lowerMed.includes(key)) prepNotes.push(note);
+        }
+      });
+
+      if (!dietTips.length) {
+        dietTips.push("Maintain a balanced Indian home-cooked diet with seasonal vegetables, dal/protein, and 30 minutes of daily walking.");
+        dietTips.push("Stay well hydrated and keep up with annual preventive checkups.");
+      }
+      if (!prepNotes.length) {
+        prepNotes.push("Carry your original lab sheets, current medicine strip/list, and any past comparison reports.");
+        prepNotes.push("If using cashless insurance or MJPJAY/CGHS, bring your policy card / Aadhaar / referral letter.");
+      }
+
+      return { dietTips, prepNotes };
+    }
+
+    async function analyzeReport() {
+      const apiKey = document.getElementById("apiKeyInput").value.trim();
+      const text = document.getElementById("reportText").value.trim();
+      const btn = document.getElementById("analyzeBtn");
+      const errorBox = document.getElementById("errorBox");
+      errorBox.textContent = "";
+
+      if (!text && !selectedFiles.length) {
+        errorBox.textContent = "Please upload a PDF/photo/text report, tap symptom chips, or click a sample button.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+
+      try {
+        if (apiKey) {
+          const analysis = await callGeminiDirect(apiKey, selectedFiles, text);
+          lastAnalysis = analysis;
+          lastSpecs = [analysis.primarySpecialty, ...(analysis.secondarySpecialties || [])];
+          lastHospitals = matchPuneHospitals(lastSpecs);
+          document.getElementById("engineMode").textContent = "Analyzed via Gemini 2.5 Flash AI.";
+          renderResults(analysis, lastHospitals);
+        } else {
+          if (!isTextReadable(text)) {
+            throw new Error("The extracted text is still unreadable. Click 'Re-scan PDF with Visual OCR' or paste clear report text.");
+          }
+          const local = runLocalClinicalAnalyzer(text);
+          lastAnalysis = local.analysis;
+          lastSpecs = local.specs;
+          lastHospitals = matchPuneHospitals(lastSpecs);
+          document.getElementById("engineMode").textContent = "Analyzed 100% locally in your browser (Enhanced OCR + Clinical & Lab Table Parser).";
+          renderResults(local.analysis, lastHospitals);
+        }
+      } catch (err) {
+        errorBox.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analyze Report & Find Hospitals";
+      }
+    }
+
+    function extractPatientMetadata(rawText) {
+      const cleanText = rawText
+        .replace(/---\s*Page\s*\d+\s*---/gi, "\n")
+        .replace(/\[PDF Page\s*\d+\]/gi, "\n")
+        .replace(/\bPage\s*\d+(?:\s*of\s*\d+)?\b/gi, " ");
+
+      const headerChunk = cleanText.split(/\r?\n/).slice(0, 35).join("\n");
+
+      let name = "";
+      const namePatterns = [
+        /\b(?:patient(?:'s)?\s*name|name\s*of\s*patient|pt\.?\s*name)\s*[:;\-]\s*([^\n|]{3,55})/i,
+        /(?:^|\n)\s*name\s*[:;\-]\s*([^\n|]{3,55})/im,
+        /\b(?:Mr\.?|Mrs\.?|Ms\.?|Master|Baby|Smt\.?|Shri)\s+([A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+){0,3})/
+      ];
+      for (const rx of namePatterns) {
+        const m = cleanText.match(rx);
+        if (m && m[1]) {
+          const candidate = m[1]
+            .split(/\b(?:lab\s*no|age|sex|gender|dob|date|uhid|mrn|ipd|opd|reg|ref|id|mob|phone|sample|patient|collected|reported)\b|\|/i)[0]
+            .replace(/^[:;\-\s]+|[:;\-\s]+$/g, "")
+            .trim();
+          if (candidate.length >= 3 && /[A-Za-z]{2,}/.test(candidate) && !/^(?:male|female|doctor|hospital|results?)$/i.test(candidate)) {
+            name = candidate;
+            break;
+          }
+        }
+      }
+
+      let ageStr = "";
+      const agePatterns = [
+        /\bage\s*(?:\/|\s)?\s*(?:sex|gender)?\s*[:;\-]+\s*(\d{1,3})\s*(?:yrs?|years?|y|months?|m|days?|d)?\b/i,
+        /\b(\d{1,3})\s*(?:yrs?|years?)\b/i,
+        /\b(\d{1,3})\s*[yY]\s*\/\s*[mMfF]\b/
+      ];
+      for (const rx of agePatterns) {
+        const m = cleanText.match(rx);
+        if (m && m[1]) {
+          const n = parseInt(m[1], 10);
+          if (n >= 0 && n <= 120) { ageStr = `${n} Yrs`; break; }
+        }
+      }
+
+      let sexStr = "";
+      const sexPatterns = [
+        /\b(?:sex|gender)\s*[:;\-]+\s*(male|female|m|f|other)\b/i,
+        /\b\d{1,3}\s*(?:yrs?|years?|y)?\s*\/\s*(male|female|m|f)\b/i,
+        /\b(male|female)\b/i
+      ];
+      for (const rx of sexPatterns) {
+        const m = headerChunk.match(rx) || cleanText.match(rx);
+        if (m && m[1]) {
+          const s = m[1].toLowerCase();
+          sexStr = (s === "m" || s === "male") ? "Male" : (s === "f" || s === "female") ? "Female" : "Other";
+          break;
+        }
+      }
+      const ageSex = (ageStr && sexStr) ? `${ageStr} / ${sexStr}` : (ageStr || sexStr || "Not mentioned");
+
+      let reportDate = "Not mentioned";
+      const datePatterns = [
+        /\b(?:reported(?:\s*(?:on|date))?|collected(?:\s*(?:on|date))?|sample\s*(?:date|collected)|reg\.?\s*date|visit\s*date|discharge\s*date|admission\s*date|date)\s*[:;\-]+\s*(\d{1,2}\s*[\/\-\.]\s*(?:\d{1,2}|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s*[\/\-\.]\s*\d{2,4}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{2,4}|\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})/i,
+        /\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})\b/,
+        /\b(\d{1,2}[-\s](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-\s]\d{2,4})\b/i
+      ];
+      for (let i = 0; i < datePatterns.length; i++) {
+        const target = i === 0 ? cleanText : headerChunk;
+        const m = target.match(datePatterns[i]);
+        if (m && m[1]) { reportDate = m[1].replace(/\s+/g, " ").trim(); break; }
+      }
+
+      let doctorOrLab = "";
+      if (/lal\s*path\s*labs|lalpathlabs/i.test(cleanText)) {
+        doctorOrLab = "Dr Lal PathLabs";
+      } else {
+        const docPatterns = [
+          /\b(?:ref\.?\s*(?:by|dr\.?)|referred\s*by|referring\s*(?:doctor|physician)|consulting\s*(?:doctor|physician)|consultant|processed\s*at|verified\s*by|approved\s*by)\s*[:;\-]+\s*([^\n|]{3,55})/i,
+          /\b(Dr\.?\s+[A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+){0,3})/
+        ];
+        for (const rx of docPatterns) {
+          const m = cleanText.match(rx);
+          if (m && m[1]) {
+            const doc = m[1]
+              .split(/\b(?:reg|date|age|sex|gender|sample|uhid|mrn|collected|reported)\b|\|/i)[0]
+              .replace(/^[:;\-\s]+|[:;\-\s]+$/g, "")
+              .trim();
+            if (doc.length >= 3 && /[A-Za-z]{2,}/.test(doc) && !/^(?:self|none|na)$/i.test(doc)) {
+              doctorOrLab = doc;
+              break;
+            }
+          }
+        }
+      }
+
+      const refMatch = cleanText.match(/\bref\.?\s*by\s*[:;\-]+\s*([A-Za-z.\s]{2,35}?)(?:\s{2,}|\n|\||gender|age|$)/i);
+      if (refMatch && refMatch[1]) {
+        const refVal = refMatch[1].trim();
+        if (doctorOrLab && !doctorOrLab.toLowerCase().includes(refVal.toLowerCase())) doctorOrLab += ` (Ref: ${refVal})`;
+        else if (!doctorOrLab) doctorOrLab = `Ref: ${refVal}`;
+      }
+
+      if (!doctorOrLab) {
+        const topLines = cleanText.split(/\r?\n/).slice(0, 10);
+        const orgLine = topLines.find(l => /\b(?:hospital|diagnostics|pathology|pathlabs|laboratory|labs?|clinic|medical\s*centre|healthcare|research\s*center)\b/i.test(l) && l.length < 80);
+        if (orgLine) doctorOrLab = orgLine.trim();
+      }
+
+      return { name: name || "Not mentioned", ageSex, reportDate, doctorOrLab: doctorOrLab || "Not mentioned" };
+    }
+
+    function runLocalClinicalAnalyzer(text) {
+      const textForDiseaseScan = text
+        .replace(/ckd[\s\-]*epi(?:\s*equation(?:\s*\d+)?)?/gi, " ")
+        .replace(/kdigo\s*guideline(?:\s*\d+)?/gi, " ")
+        .replace(/compensated\s*jaffes\s*reaction/gi, " ")
+        .replace(/contact\s*the\s*customer\s*care/gi, " ");
+
+      const lower = text.toLowerCase();
+      const lowerDiseaseText = textForDiseaseScan.toLowerCase();
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const biomarkers = [];
+      const seenParams = new Set();
+      const specs = new Set();
+      let urgencyLevel = "Routine";
+
+      const patientInfo = extractPatientMetadata(text);
+
+      const symptomsFound = new Set();
+      const symptomDictionary = [
+        { kw: ["chest pain", "chest tightness", "angina"], label: "Chest pain / tightness", spec: "Cardiology", urgent: true },
+        { kw: ["shortness of breath", "breathlessness", "dyspnea", "difficulty breathing"], label: "Shortness of breath", spec: "Pulmonology", urgent: true },
+        { kw: ["fever", "pyrexia", "chills"], label: "Fever / chills", spec: "General Medicine" },
+        { kw: ["cough", "wheezing", "sputum"], label: "Cough / respiratory symptoms", spec: "Pulmonology" },
+        { kw: ["headache", "migraine", "dizziness", "vertigo", "giddiness"], label: "Headache / dizziness", spec: "Neurology" },
+        { kw: ["numbness", "tingling", "weakness in limb", "paralysis", "slurred speech"], label: "Numbness / neurological weakness", spec: "Neurology", urgent: true },
+        { kw: ["back pain", "low backache", "knee pain", "joint pain", "neck pain", "stiffness"], label: "Joint / back pain & stiffness", spec: "Orthopedics" },
+        { kw: ["swelling", "edema", "pedal edema"], label: "Swelling / edema", spec: "Nephrology" },
+        { kw: ["abdominal pain", "stomach pain", "epigastric pain", "nausea", "vomiting", "acidity", "jaundice"], label: "Abdominal / GI discomfort", spec: "Gastroenterology" },
+        { kw: ["frequent urination", "burning micturition", "dysuria", "hematuria"], label: "Urinary symptoms", spec: "Urology" },
+        { kw: ["fatigue", "tiredness", "weakness", "weight loss"], label: "Fatigue / weakness / weight loss", spec: "General Medicine" },
+        { kw: ["palpitations", "fast heart"], label: "Palpitations", spec: "Cardiology" },
+        { kw: ["lump", "swelling in breast", "ulcer"], label: "Palpable lump / mass", spec: "Oncology" }
+      ];
+
+      symptomDictionary.forEach(item => {
+        if (item.kw.some(k => lower.includes(k))) {
+          symptomsFound.add(item.label);
+          specs.add(item.spec);
+          if (item.urgent) urgencyLevel = "Urgent / Emergency";
+        }
+      });
+
+      lines.forEach(line => {
+        if (/^(?:complaints?|chief complaints?|history|symptoms)\s*[:\-]/i.test(line)) {
+          const cleaned = line.replace(/^(?:complaints?|chief complaints?|history|symptoms)\s*[:\-]\s*/i, "").trim();
+          if (cleaned && cleaned.length > 3) symptomsFound.add(cleaned);
+        }
+      });
+
+      const diseasesFound = new Set();
+      const diseaseDictionary = [
+        { kw: ["diabetes", "diabetes mellitus", "hyperglycemia", "diabetic"], label: "Diabetes Mellitus", spec: "Endocrinology" },
+        { kw: ["hypertension", "htn", "high blood pressure"], label: "Hypertension (High BP)", spec: "Cardiology" },
+        { kw: ["dyslipidemia", "hyperlipidemia", "high cholesterol"], label: "Dyslipidemia (Cholesterol disorder)", spec: "Cardiology" },
+        { kw: ["coronary artery", "acs", "myocardial", "ischemic heart", "st elevation", "infarction"], label: "Coronary / Cardiac Ischemia", spec: "Cardiology", urgent: true },
+        { kw: ["chronic kidney disease", "renal failure", "renal impairment", "nephropathy"], label: "Kidney / Renal Impairment", spec: "Nephrology" },
+        { kw: ["hypothyroid", "hyperthyroid", "thyroiditis", "goiter"], label: "Thyroid Disorder", spec: "Endocrinology" },
+        { kw: ["anemia", "anaemia", "thrombocytopenia"], label: "Anemia / Blood Count Disorder", spec: "Hematology" },
+        { kw: ["fatty liver", "hepatitis", "cirrhosis", "gallstone", "cholelithiasis", "pancreatitis", "gastritis"], label: "Liver / Hepatobiliary / GI Condition", spec: "Gastroenterology" },
+        { kw: ["disc prolapse", "herniation", "stenosis", "nerve root compression", "spondylosis", "sciatica"], label: "Spinal Disc / Nerve Compression", spec: "Spine Surgery" },
+        { kw: ["meniscus tear", "osteoarthritis", "fracture", "acl tear", "ligament tear", "arthritis"], label: "Orthopedic Joint / Bone Injury", spec: "Orthopedics" },
+        { kw: ["carcinoma", "malignant", "adenocarcinoma", "lymphoma", "leukemia", "tumor", "neoplasm", "metastasis"], label: "Suspected / Confirmed Malignancy", spec: "Oncology" },
+        { kw: ["pneumonia", "asthma", "copd", "tuberculosis", "pleural effusion", "bronchitis"], label: "Pulmonary / Lung Infection or Airway Disease", spec: "Pulmonology" },
+        { kw: ["stroke", "infarct", "hemorrhage", "epilepsy", "seizure", "neuropathy"], label: "Neurological Condition", spec: "Neurology", urgent: true },
+        { kw: ["renal calculus", "kidney stone", "ureteric calculus", "hydronephrosis", "uti", "urinary tract infection"], label: "Urological / Stone / UTI Condition", spec: "Urology" },
+        { kw: ["pcos", "pcod", "fibroid", "ovarian cyst", "endometriosis", "pregnancy"], label: "Gynecological / Obstetric Condition", spec: "Obstetrics & Gynecology" },
+        { kw: ["dengue", "malaria", "typhoid", "sepsis", "viral fever"], label: "Acute Infection", spec: "General Medicine" }
+      ];
+
+      diseaseDictionary.forEach(item => {
+        if (item.kw.some(k => new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lowerDiseaseText))) {
+          diseasesFound.add(item.label);
+          specs.add(item.spec);
+          if (item.urgent) urgencyLevel = "Urgent / Emergency";
+          else if (urgencyLevel === "Routine") urgencyLevel = "Prompt Consultation";
+        }
+      });
+
+      const impressions = [];
+      lines.forEach((line, idx) => {
+        if (/^(?:impression|diagnosis|final diagnosis|conclusion|opinion|findings|comment)\s*[:\-]/i.test(line)) {
+          let impText = line.replace(/^(?:impression|diagnosis|final diagnosis|conclusion|opinion|findings|comment)\s*[:\-]\s*/i, "").trim();
+          if (!impText && lines[idx + 1]) impText = lines[idx + 1];
+          if (impText && impText.length > 4) impressions.push(impText);
+        }
+      });
+
+      const medsFound = new Set();
+      const medRegex = /\b(?:Tab\.?|Cap\.?|Inj\.?|Syp\.?|Tablet|Capsule)\s+[A-Za-z0-9\-]+(?:\s+[0-9]+\s*(?:mg|mcg|ml|g))?/gi;
+      let medMatch;
+      while ((medMatch = medRegex.exec(text)) !== null) medsFound.add(medMatch[0].trim());
+
+      const addBiomarker = (key, name, observedValue, referenceRange, status, explanation, numVal = null) => {
+        seenParams.add(key);
+        biomarkers.push({ name, observedValue, referenceRange, status, explanation, numVal });
+      };
+
+      const extractNum = (regex) => {
+        const m = text.match(regex);
+        return m ? parseFloat(m[1].replace(/,/g, "")) : null;
+      };
+
+      const hba1c = extractNum(/\bhba1c\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (hba1c !== null && hba1c < 25) {
+        const status = hba1c >= 6.5 ? "Abnormal" : hba1c >= 5.7 ? "Borderline" : "Normal";
+        if (status !== "Normal") { specs.add("Endocrinology"); diseasesFound.add("Elevated HbA1c / Diabetes Risk"); }
+        addBiomarker("hba1c", "HbA1c", `${hba1c}%`, "< 5.7%", status,
+          status === "Abnormal" ? "Elevated 3-month average blood sugar consistent with diabetes." : status === "Borderline" ? "Prediabetes range; diet review suggested." : "Healthy 3-month blood sugar average.", hba1c);
+      }
+
+      const fbs = extractNum(/(?:fasting\s*(?:blood\s*)?(?:glucose|sugar)|fbs)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (fbs !== null && fbs > 20 && fbs < 900) {
+        const status = fbs >= 250 ? "Critical" : fbs >= 126 ? "Abnormal" : fbs >= 100 ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Endocrinology");
+        if (status === "Critical") urgencyLevel = "Urgent / Emergency";
+        addBiomarker("fbs", "Fasting Blood Glucose", `${fbs} mg/dL`, "70 - 99 mg/dL", status,
+          status === "Normal" ? "Normal fasting glucose." : "Elevated fasting blood sugar.", fbs);
+      }
+
+      const chol = extractNum(/(?:total\s*cholesterol|cholesterol\s*,?\s*total)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (chol !== null && chol > 40 && chol < 800) {
+        const status = chol >= 240 ? "Abnormal" : chol >= 200 ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Cardiology");
+        addBiomarker("total cholesterol", "Total Cholesterol", `${chol} mg/dL`, "< 200 mg/dL", status,
+          status === "Normal" ? "Desirable total cholesterol." : "Elevated total cholesterol.", chol);
+      }
+
+      const ldl = extractNum(/\bldl\b(?:\s*cholesterol)?[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (ldl !== null && ldl > 10 && ldl < 600) {
+        const status = ldl >= 160 ? "Abnormal" : ldl >= 130 ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Cardiology");
+        addBiomarker("ldl", "LDL Cholesterol", `${ldl} mg/dL`, "< 100 mg/dL", status,
+          status === "Abnormal" ? "High 'bad' cholesterol increases cardiovascular risk." : "Acceptable or mildly elevated cholesterol.", ldl);
+      }
+
+      const hdl = extractNum(/\bhdl\b(?:\s*cholesterol)?[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (hdl !== null && hdl > 5 && hdl < 200) {
+        const status = hdl < 40 ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("Cardiology");
+        addBiomarker("hdl", "HDL Cholesterol", `${hdl} mg/dL`, "> 40 mg/dL", status,
+          status === "Normal" ? "Healthy protective cholesterol." : "Low 'good' HDL cholesterol.", hdl);
+      }
+
+      const trig = extractNum(/triglycerides?[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (trig !== null && trig > 15 && trig < 2500) {
+        const status = trig >= 200 ? "Abnormal" : trig >= 150 ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Cardiology");
+        addBiomarker("triglycerides", "Triglycerides", `${trig} mg/dL`, "< 150 mg/dL", status,
+          status === "Normal" ? "Normal blood fats." : "Elevated triglycerides.", trig);
+      }
+
+      const trop = extractNum(/troponin[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (trop !== null) {
+        const status = trop > 0.04 ? "Critical" : "Normal";
+        if (status === "Critical") { specs.add("Cardiology"); specs.add("Critical Care"); urgencyLevel = "Urgent / Emergency"; }
+        addBiomarker("troponin", "Troponin-I", `${trop} ng/mL`, "< 0.04 ng/mL", status,
+          status === "Critical" ? "Elevated cardiac troponin — seek urgent emergency care." : "Normal cardiac muscle marker.", trop);
+      }
+
+      const creat = extractNum(/(?:serum\s*)?creatinine(?!\s*ratio)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (creat !== null && creat > 0.1 && creat < 25) {
+        const status = creat > 2.0 ? "Critical" : creat > 1.2 ? "Abnormal" : "Normal";
+        if (status !== "Normal") { specs.add("Nephrology"); if (urgencyLevel === "Routine") urgencyLevel = "Prompt Consultation"; }
+        addBiomarker("creatinine", "Serum Creatinine", `${creat} mg/dL`, "0.51 - 1.20 mg/dL", status,
+          status === "Normal" ? "Normal kidney filtration marker." : "Elevated creatinine suggests reduced kidney filtration.", creat);
+      }
+
+      const gfr = extractNum(/(?:egfr|gfr\s*estimated|estimated\s*gfr)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (gfr !== null && gfr > 5 && gfr <= 200) {
+        const status = gfr < 30 ? "Critical" : gfr < 60 ? "Abnormal" : "Normal";
+        if (status !== "Normal") { specs.add("Nephrology"); if (urgencyLevel === "Routine") urgencyLevel = "Prompt Consultation"; }
+        addBiomarker("gfr", "GFR Estimated", `${gfr} mL/min/1.73m2`, "> 59 mL/min/1.73m2", status,
+          status === "Normal" ? "Healthy kidney filtration rate." : "Reduced kidney filtration rate.", gfr);
+      }
+
+      const urea = extractNum(/(?:^|\n)\s*(?:serum\s*)?urea(?!\s*nitrogen)[^\d\n]{0,30}(\d+(?:\.\d+)?)/im);
+      if (urea !== null && urea > 2 && urea < 400) {
+        const status = urea > 45 ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("Nephrology");
+        addBiomarker("urea", "Blood Urea", `${urea} mg/dL`, "17.0 - 43.0 mg/dL", status,
+          status === "Normal" ? "Normal blood urea level." : "Elevated urea.", urea);
+      }
+
+      const bun = extractNum(/(?:urea\s*nitrogen\s*(?:blood)?|\bbun\b)(?!\s*\/)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (bun !== null && bun > 1 && bun < 200) {
+        const status = bun > 24 ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("Nephrology");
+        addBiomarker("urea nitrogen", "Urea Nitrogen Blood (BUN)", `${bun} mg/dL`, "8.0 - 23.0 mg/dL", status,
+          status === "Normal" ? "Normal blood urea nitrogen." : "Elevated BUN.", bun);
+      }
+
+      const uric = extractNum(/uric\s*acid[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (uric !== null && uric > 0.5 && uric < 25) {
+        const status = uric > 7.0 ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("General Medicine");
+        addBiomarker("uric acid", "Uric Acid", `${uric} mg/dL`, "2.60 - 6.00 mg/dL", status,
+          status === "Normal" ? "Normal serum uric acid." : "Elevated uric acid.", uric);
+      }
+
+      const ast = extractNum(/(?:ast\s*\(sgot\)|sgot|\bast\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (ast !== null && ast < 5000) {
+        const status = ast > 80 ? "Abnormal" : ast > 38 ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Gastroenterology");
+        addBiomarker("ast", "AST (SGOT)", `${ast} U/L`, "< 35 U/L", status,
+          status === "Normal" ? "Normal liver/muscle AST enzyme." : "Elevated AST enzyme.", ast);
+      }
+
+      const alt = extractNum(/(?:alt\s*\(sgpt\)|sgpt|\balt\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (alt !== null && alt < 5000) {
+        const status = alt > 80 ? "Abnormal" : alt > 38 ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Gastroenterology");
+        addBiomarker("alt", "ALT (SGPT)", `${alt} U/L`, "< 35 U/L", status,
+          status === "Normal" ? "Normal liver ALT enzyme." : "Elevated ALT enzyme.", alt);
+      }
+
+      const ggtp = extractNum(/\b(?:ggtp|ggt)\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (ggtp !== null && ggtp < 3000) {
+        const status = ggtp > 45 ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("Gastroenterology");
+        addBiomarker("ggtp", "GGTP", `${ggtp} U/L`, "< 38 U/L", status,
+          status === "Normal" ? "Normal GGTP bile duct/liver enzyme." : "Elevated GGTP.", ggtp);
+      }
+
+      const alp = extractNum(/(?:alkaline\s*phosphatase|\balp\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (alp !== null && alp > 5 && alp < 3000) {
+        const status = (alp > 130 || alp < 25) ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("Gastroenterology");
+        addBiomarker("alkaline phosphatase", "Alkaline Phosphatase (ALP)", `${alp} U/L`, "30 - 120 U/L", status,
+          status === "Normal" ? "Normal ALP enzyme." : "Outside normal ALP range.", alp);
+      }
+
+      const biliTotal = extractNum(/bilirubin\s*,?\s*total[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (biliTotal !== null && biliTotal < 40) {
+        const status = biliTotal > 1.2 ? "Abnormal" : "Normal";
+        if (status !== "Normal") specs.add("Gastroenterology");
+        addBiomarker("bilirubin total", "Bilirubin Total", `${biliTotal} mg/dL`, "0.20 - 1.10 mg/dL", status,
+          status === "Normal" ? "Normal total bilirubin." : "Elevated bilirubin.", biliTotal);
+      }
+
+      const totalProt = extractNum(/total\s*protein[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (totalProt !== null && totalProt > 2 && totalProt < 15) {
+        const status = (totalProt < 6.0 || totalProt > 8.3) ? "Abnormal" : "Normal";
+        addBiomarker("total protein", "Total Protein", `${totalProt} g/dL`, "6.40 - 8.10 g/dL", status,
+          status === "Normal" ? "Normal blood protein level." : "Outside standard total protein range.", totalProt);
+      }
+
+      const albumin = extractNum(/\balbumin\b[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (albumin !== null && albumin > 1 && albumin < 10) {
+        const status = (albumin < 3.2 || albumin > 5.0) ? "Abnormal" : "Normal";
+        addBiomarker("albumin", "Albumin", `${albumin} g/dL`, "3.20 - 4.60 g/dL", status,
+          status === "Normal" ? "Normal serum albumin." : "Abnormal serum albumin.", albumin);
+      }
+
+      const calcium = extractNum(/calcium\s*,?\s*total[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (calcium !== null && calcium > 3 && calcium < 20) {
+        const status = (calcium < 8.5 || calcium > 10.5) ? "Abnormal" : "Normal";
+        addBiomarker("calcium", "Calcium, Total", `${calcium} mg/dL`, "8.80 - 10.20 mg/dL", status,
+          status === "Normal" ? "Normal blood calcium." : "Outside standard calcium range.", calcium);
+      }
+
+      const hb = extractNum(/(?:ha?emoglobin|\bhb\b)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (hb !== null && hb > 2 && hb < 25) {
+        const status = hb < 8 ? "Critical" : hb < 12 ? "Abnormal" : "Normal";
+        if (status !== "Normal") { specs.add("Hematology"); diseasesFound.add("Anemia (Low Hemoglobin)"); }
+        if (status === "Critical") urgencyLevel = "Urgent / Emergency";
+        addBiomarker("hemoglobin", "Hemoglobin", `${hb} g/dL`, "12.0 - 16.0 g/dL", status,
+          status === "Normal" ? "Healthy red blood cell oxygen capacity." : "Low hemoglobin indicates anemia.", hb);
+      }
+
+      const tsh = extractNum(/(?:tsh|thyroid\s*stimulating\s*hormone)[^\d\n]{0,30}(\d+(?:\.\d+)?)/i);
+      if (tsh !== null && tsh < 150) {
+        const status = (tsh > 10 || tsh < 0.1) ? "Abnormal" : (tsh > 4.5 || tsh < 0.4) ? "Borderline" : "Normal";
+        if (status !== "Normal") specs.add("Endocrinology");
+        addBiomarker("tsh", "TSH", `${tsh} µIU/mL`, "0.4 - 4.5 µIU/mL", status,
+          status === "Normal" ? "Normal thyroid-stimulating hormone." : tsh > 4.5 ? "Elevated TSH suggests hypothyroidism." : "Low TSH suggests hyperthyroidism.", tsh);
+      }
+
+      const genericRowRegex = /^([A-Za-z][A-Za-z0-9\s,:\-()/]{2,42}?)\s+(\d+(?:,\d+)*(?:\.\d+)?)\s*(?:([a-zA-Z%/µμ0-9^.*]{1,18})\s+)?(?:(<\s*\d+(?:\.\d+)?|>\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*[-–to]+\s*\d+(?:\.\d+)?))?$/i;
+      for (const line of lines) {
+        if (/^(?:patient|name|age|sex|gender|lab\s*no|ref\s*by|collected|reported|processed|a\/c|report\s*status|page|regd|web|tel|if\s*test|swasthfit|test\s*name|===|---|\()/i.test(line)) continue;
+        const m = line.match(genericRowRegex);
+        if (!m) continue;
+        const paramName = m[1].replace(/[:\-]+$/, "").trim();
+        const paramKey = paramName.toLowerCase();
+        if (Array.from(seenParams).some(k => paramKey.includes(k) || k.includes(paramKey))) continue;
+
+        const val = parseFloat(m[2].replace(/,/g, ""));
+        const unit = m[3] || "";
+        const refRaw = m[4] ? m[4].trim() : "";
+        if (!unit && !refRaw) continue;
+
+        let status = "Normal";
+        let refDisplay = refRaw ? `${refRaw} ${unit}`.trim() : "See lab sheet";
+        let explanation = "Captured from lab report.";
+
+        if (refRaw.startsWith("<")) {
+          const maxVal = parseFloat(refRaw.slice(1).trim());
+          status = val >= maxVal ? "Abnormal" : "Normal";
+          explanation = status === "Abnormal" ? `Above limit (< ${maxVal}).` : `Within normal limit (< ${maxVal}).`;
+        } else if (refRaw.startsWith(">")) {
+          const minVal = parseFloat(refRaw.slice(1).trim());
+          status = val <= minVal ? "Abnormal" : "Normal";
+          explanation = status === "Abnormal" ? `Below limit (> ${minVal}).` : `Within normal limit (> ${minVal}).`;
+        } else if (refRaw.includes("-") || refRaw.includes("–") || /\bto\b/i.test(refRaw)) {
+          const rangeParts = refRaw.split(/[-–]|to/i).map(s => parseFloat(s.trim()));
+          if (rangeParts.length === 2 && !isNaN(rangeParts[0]) && !isNaN(rangeParts[1])) {
+            if (val < rangeParts[0]) { status = "Abnormal"; explanation = `Below printed range (${rangeParts[0]} - ${rangeParts[1]}).`; }
+            else if (val > rangeParts[1]) { status = "Abnormal"; explanation = `Above printed range (${rangeParts[0]} - ${rangeParts[1]}).`; }
+            else { status = "Normal"; explanation = "Within printed reference range."; }
+          }
+        }
+        seenParams.add(paramKey);
+        biomarkers.push({ name: paramName, observedValue: `${m[2]} ${unit}`.trim(), referenceRange: refDisplay, status, explanation, numVal: val });
+      }
+
+      if (specs.size === 0) specs.add("General Medicine");
+      const specArray = Array.from(specs);
+      const primarySpecialty = specArray[0];
+      const abnormalCount = biomarkers.filter(b => b.status !== "Normal").length;
+
+      const summaryPartsEn = [];
+      if (patientInfo.name !== "Not mentioned") summaryPartsEn.push(`Report for ${patientInfo.name}${patientInfo.ageSex !== "Not mentioned" ? ` (${patientInfo.ageSex})` : ""}.`);
+      if (symptomsFound.size > 0) summaryPartsEn.push(`Reported symptoms: ${Array.from(symptomsFound).slice(0, 4).join(", ")}.`);
+      if (diseasesFound.size > 0) summaryPartsEn.push(`Conditions/impressions noted: ${Array.from(diseasesFound).slice(0, 4).join(", ")}.`);
+      if (biomarkers.length > 0) {
+        summaryPartsEn.push(abnormalCount === 0
+          ? `All ${biomarkers.length} extracted lab parameter(s) are within normal reference limits.`
+          : `${biomarkers.length} lab parameter(s) extracted, with ${abnormalCount} flagged outside normal limits.`);
+      }
+      summaryPartsEn.push(`Recommended Pune department: ${specArray.join(" & ")}.`);
+
+      const summaryMr = biomarkers.length > 0
+        ? (abnormalCount === 0
+            ? `तपासलेल्या सर्व ${biomarkers.length} लॅब चाचण्या सामान्य मर्यादेत (Normal) आहेत. पुण्यातील ${primarySpecialty} विभागाच्या डॉक्टरांचा नियमित सल्ला घ्यावा.`
+            : `अहवालातील ${biomarkers.length} पैकी ${abnormalCount} चाचण्या मर्यादेबाहेर (Flagged) आढळल्या आहेत. पुण्यातील ${specArray.join(" / ")} तज्ज्ञांशी लवकरात लवकर सल्लामसलत करा.`)
+        : `नोंदवलेल्या लक्षणांनुसार पुण्यातील ${specArray.join(" / ")} तज्ज्ञ डॉक्टरांचा सल्ला घेणे योग्य ठरेल.`;
+
+      if (biomarkers.length === 0) {
+        biomarkers.push({
+          name: symptomsFound.size > 0 ? "Symptom Triage Input" : "Clinical Document Text",
+          observedValue: symptomsFound.size > 0 ? Array.from(symptomsFound).join(", ") : `${text.split(/\s+/).length} words`,
+          referenceRange: "N/A",
+          status: symptomsFound.size > 0 ? "Borderline" : "Normal",
+          explanation: symptomsFound.size > 0 ? "Matched department based on your selected/entered symptoms." : "Text extracted; verify details above."
+        });
+      }
+
+      return {
+        specs: specArray,
+        analysis: {
+          reportTitle: biomarkers.length > 0 && abnormalCount === 0 ? `Preventive Health / ${primarySpecialty} Summary (Normal)` : `${primarySpecialty} Clinical & Lab Summary`,
+          patientInfo,
+          symptoms: Array.from(symptomsFound),
+          diseases: Array.from(diseasesFound),
+          impressions,
+          medications: Array.from(medsFound),
+          plainEnglishSummary: summaryPartsEn.join(" "),
+          marathiSummary: summaryMr,
+          urgencyLevel,
+          primarySpecialty,
+          biomarkers,
+          questionsForDoctor: abnormalCount === 0 && symptomsFound.size === 0 ? [
+            "All values shown here look within range—are any additional age-appropriate preventive tests recommended?",
+            "When should I schedule my next annual health checkup?",
+            "Are there any dietary or vitamin supplements I should consider?"
+          ] : [
+            `Which follow-up tests do you recommend for these ${primarySpecialty.toLowerCase()} findings?`,
+            diseasesFound.size > 0 ? `How should ${Array.from(diseasesFound)[0]} be managed?` : "Are lifestyle changes or medications needed right now?",
+            "When should I repeat these tests?"
+          ],
+          questionsMr: [
+            "या अहवालानुसार पुढील कोणती तपासणी किंवा औषधोपचार आवश्यक आहेत?",
+            "आहारात व जीवनशैलीत कोणते बदल करावेत?",
+            "पुढील तपासणी (Follow-up) किती दिवसांनी करावी?"
+          ]
+        }
+      };
+    }
+
+    function setTableFilter(mode) {
+      currentTableFilter = mode;
+      document.getElementById("btnShowAll").classList.toggle("active", mode === "all");
+      document.getElementById("btnShowFlagged").classList.toggle("active", mode === "flagged");
+      if (lastAnalysis) renderBiomarkerRows(lastAnalysis.biomarkers || []);
+    }
+
+    function renderBiomarkerRows(biomarkers) {
+      const filtered = currentTableFilter === "flagged"
+        ? biomarkers.filter(b => b.status !== "Normal")
+        : biomarkers;
+
+      if (!filtered.length) {
+        document.getElementById("biomarkerBody").innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No abnormal/flagged parameters found — all results are within normal limits.</td></tr>`;
+        return;
+      }
+
+      document.getElementById("biomarkerBody").innerHTML = filtered.map(b => `
+        <tr>
+          <td><strong>${escapeHtml(b.name)}</strong></td>
+          <td>${escapeHtml(b.observedValue)}</td>
+          <td>${escapeHtml(b.referenceRange || "—")}</td>
+          <td><span class="badge badge-${b.status}">${escapeHtml(b.status)}</span></td>
+          <td>${escapeHtml(b.explanation)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderHospitalsAndMap(hospitals) {
+      const hList = document.getElementById("hospitalList");
+      if (!hospitals || hospitals.length === 0) {
+        hList.innerHTML = `<p>No exact matches for that filter combination. Try unchecking the scheme/charitable filter.</p>`;
+      } else {
+        hList.innerHTML = hospitals.map(h => `
+          <div class="hospital-card">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.4rem;">
+                <h3>${escapeHtml(h.name)}</h3>
+                ${h.distanceKm !== null ? `<span class="distance-pill">${h.distanceKm.toFixed(1)} km</span>` : ""}
+              </div>
+              <div class="hospital-meta">${escapeHtml(h.location)} • <strong>${escapeHtml(h.accreditation)}</strong></div>
+            </div>
+            <p style="font-size:0.86rem;">${escapeHtml(h.highlights)}</p>
+            <div class="tag-list">
+              ${h.feeTier ? `<span class="fee-pill">${escapeHtml(h.feeTier)}</span>` : ""}
+              ${(h.matchedSpecialties || h.specialties).map(s => `<span class="tag">${escapeHtml(s)}</span>`).join("")}
+              ${(h.schemes || []).map(sc => `<span class="scheme-pill">${escapeHtml(sc)}</span>`).join("")}
+            </div>
+            <a class="maps-link" target="_blank" rel="noopener noreferrer"
+               href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.name + " Pune")}">
+              View on Google Maps →
+            </a>
+          </div>
+        `).join("");
+      }
+
+      if (typeof L !== "undefined") {
+        if (!leafletMap) {
+          leafletMap = L.map("puneMap").setView([18.5204, 73.8567], 12);
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "&copy; OpenStreetMap contributors"
+          }).addTo(leafletMap);
+        }
+        leafletMarkers.forEach(m => leafletMap.removeLayer(m));
+        leafletMarkers = [];
+
+        const bounds = [];
+        if (userCoords) {
+          const userMarker = L.circleMarker([userCoords.lat, userCoords.lng], {
+            radius: 8, color: "#0369a1", fillColor: "#0ea5e9", fillOpacity: 0.9
+          }).addTo(leafletMap).bindPopup(`<strong>${escapeHtml(userCoords.label)}</strong>`);
+          leafletMarkers.push(userMarker);
+          bounds.push([userCoords.lat, userCoords.lng]);
+        }
+
+        hospitals.forEach(h => {
+          const m = L.marker([h.lat, h.lng]).addTo(leafletMap)
+            .bindPopup(`<strong>${escapeHtml(h.name)}</strong><br/>${escapeHtml(h.location)}${h.distanceKm !== null ? `<br/><em>${h.distanceKm.toFixed(1)} km away</em>` : ""}`);
+          leafletMarkers.push(m);
+          bounds.push([h.lat, h.lng]);
+        });
+
+        if (bounds.length > 0) leafletMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+        setTimeout(() => leafletMap.invalidateSize(), 200);
+      }
+    }
+
+    function renderResults(analysis, hospitals) {
+      document.getElementById("resultsSection").classList.add("visible");
+      document.getElementById("resTitle").textContent = analysis.reportTitle || "Report Summary";
+      document.getElementById("resSpecialty").textContent = analysis.primarySpecialty;
+      document.getElementById("hospitalSpecHeading").textContent = analysis.primarySpecialty;
+
+      const summaryText = (currentLang === "mr" && analysis.marathiSummary)
+        ? analysis.marathiSummary
+        : analysis.plainEnglishSummary;
+      document.getElementById("resSummary").textContent = summaryText;
+
+      const urgencyEl = document.getElementById("resUrgency");
+      urgencyEl.textContent = analysis.urgencyLevel;
+      urgencyEl.className = `badge badge-${analysis.urgencyLevel.split(" ")[0]}`;
+
+      const emergencyBox = document.getElementById("emergencyBox");
+      if (analysis.urgencyLevel.includes("Urgent")) emergencyBox.classList.add("visible");
+      else emergencyBox.classList.remove("visible");
+
+      const p = analysis.patientInfo || {};
+      document.getElementById("patientGrid").innerHTML = `
+        <div class="patient-item"><small>Patient Name</small><strong>${escapeHtml(p.name || "Not mentioned")}</strong></div>
+        <div class="patient-item"><small>Age / Sex</small><strong>${escapeHtml(p.ageSex || "Not mentioned")}</strong></div>
+        <div class="patient-item"><small>Report Date</small><strong>${escapeHtml(p.reportDate || "Not mentioned")}</strong></div>
+        <div class="patient-item"><small>Doctor / Lab</small><strong>${escapeHtml(p.doctorOrLab || "Not mentioned")}</strong></div>
+      `;
+
+      const sym = analysis.symptoms || [];
+      document.getElementById("symptomsList").innerHTML = sym.length
+        ? sym.map(s => `<span class="chip chip-symptom">${escapeHtml(s)}</span>`).join("")
+        : `<span style="font-size:0.85rem;color:var(--muted);">No explicit symptoms listed in document</span>`;
+
+      const dis = analysis.diseases || [];
+      document.getElementById("diseasesList").innerHTML = dis.length
+        ? dis.map(d => `<span class="chip chip-disease">${escapeHtml(d)}</span>`).join("")
+        : `<span style="font-size:0.85rem;color:var(--muted);">No disease or abnormality flagged</span>`;
+
+      const imp = analysis.impressions || [];
+      document.getElementById("impressionsList").innerHTML = imp.map(i => `<li>${escapeHtml(i)}</li>`).join("");
+
+      const meds = analysis.medications || [];
+      document.getElementById("medsList").innerHTML = meds.length
+        ? meds.map(m => `<span class="chip chip-med">${escapeHtml(m)}</span>`).join("")
+        : `<span style="font-size:0.85rem;color:var(--muted);">No medications listed in document</span>`;
+
+      const advice = generateLifestyleAndMedNotes(analysis.biomarkers || [], meds, analysis.primarySpecialty);
+      document.getElementById("dietList").innerHTML = advice.dietTips.map(t => `<li>${escapeHtml(t)}</li>`).join("");
+      document.getElementById("prepList").innerHTML = advice.prepNotes.map(n => `<li>${escapeHtml(n)}</li>`).join("");
+
+      const markers = analysis.biomarkers || [];
+      const flaggedCount = markers.filter(b => b.status !== "Normal").length;
+      const normalCount = markers.length - flaggedCount;
+      document.getElementById("labStats").innerHTML = `
+        <span class="badge" style="background:#e2e8f0;color:#1e293b;">${markers.length} Total</span>
+        <span class="badge badge-Normal">${normalCount} Normal</span>
+        <span class="badge ${flaggedCount > 0 ? "badge-Abnormal" : "badge-Normal"}">${flaggedCount} Flagged</span>
+      `;
+      renderBiomarkerRows(markers);
+
+      const qArr = (currentLang === "mr" && analysis.questionsMr)
+        ? analysis.questionsMr
+        : (analysis.questionsForDoctor || []);
+      document.getElementById("questionsList").innerHTML = qArr.map(q => `<li>${escapeHtml(q)}</li>`).join("");
+
+      renderHospitalsAndMap(hospitals);
+      renderHistoryTrends();
+      document.getElementById("resultsSection").scrollIntoView({ behavior: "smooth" });
+    }
+
+    // Trend History & JSON Backup/Restore
+    function saveReportToHistory() {
+      if (!lastAnalysis) return;
+      const history = JSON.parse(localStorage.getItem("punecare_report_history") || "[]");
+      const dateLabel = (lastAnalysis.patientInfo?.reportDate && lastAnalysis.patientInfo.reportDate !== "Not mentioned")
+        ? lastAnalysis.patientInfo.reportDate
+        : new Date().toLocaleDateString("en-IN");
+
+      const metrics = {};
+      (lastAnalysis.biomarkers || []).forEach(b => {
+        const val = typeof b.numVal === "number" ? b.numVal : parseFloat(String(b.observedValue).replace(/,/g, ""));
+        if (!isNaN(val)) metrics[b.name] = val;
+      });
+
+      history.push({ id: Date.now(), date: dateLabel, title: lastAnalysis.reportTitle, metrics });
+      localStorage.setItem("punecare_report_history", JSON.stringify(history.slice(-15)));
+      renderHistoryTrends();
+    }
+
+    function exportHistoryJson() {
+      const history = localStorage.getItem("punecare_report_history") || "[]";
+      const blob = new Blob([history], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `punecare-health-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importHistoryJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!Array.isArray(parsed)) throw new Error("Invalid backup file.");
+          localStorage.setItem("punecare_report_history", JSON.stringify(parsed.slice(-15)));
+          renderHistoryTrends();
+        } catch (err) {
+          alert("Could not restore backup: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function clearHistory() {
+      localStorage.removeItem("punecare_report_history");
+      renderHistoryTrends();
+    }
+
+    function renderHistoryTrends() {
+      const history = JSON.parse(localStorage.getItem("punecare_report_history") || "[]");
+      const card = document.getElementById("historyCard");
+      if (!history.length) {
+        card.style.display = "none";
+        return;
+      }
+      card.style.display = "block";
+      document.getElementById("historyList").innerHTML = history.map((h, i) => `
+        <span class="history-chip">#${i + 1} • <strong>${escapeHtml(h.date)}</strong> (${escapeHtml(h.title)})</span>
+      `).join("");
+
+      const trackedKeys = ["HbA1c", "Fasting Blood Glucose", "LDL Cholesterol", "Serum Creatinine", "Hemoglobin", "GFR Estimated", "TSH"];
+      const activeKeys = trackedKeys.filter(k => history.some(h => typeof h.metrics[k] === "number"));
+      const colors = ["#0f766e", "#dc2626", "#2563eb", "#d97706", "#7c3aed", "#059669", "#db2777"];
+
+      if (typeof Chart === "undefined") return;
+      if (trendChartInstance) trendChartInstance.destroy();
+
+      const ctx = document.getElementById("trendChart").getContext("2d");
+      trendChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: history.map(h => h.date),
+          datasets: activeKeys.map((key, idx) => ({
+            label: key,
+            data: history.map(h => typeof h.metrics[key] === "number" ? h.metrics[key] : null),
+            borderColor: colors[idx % colors.length],
+            tension: 0.25,
+            spanGaps: true
+          }))
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            title: {
+              display: true,
+              text: history.length < 2 ? "Save 2+ reports to compare biomarker trends over time" : "Saved Biomarker Trends Over Time"
+            }
+          }
+        }
+      });
+    }
+
+    if (JSON.parse(localStorage.getItem("punecare_report_history") || "[]").length > 0) {
+      document.getElementById("historyCard").style.display = "block";
+      renderHistoryTrends();
+    }
+  </script>
+</body>
+</html>
